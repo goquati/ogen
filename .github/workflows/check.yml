@@ -6,6 +6,7 @@ on:
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
       - 'README.md'
+      - 'docs/**'
   # setup-gradle only writes its cache on the default branch; the runs on main fill the cache the PRs read.
   push:
     branches: [main]
@@ -13,6 +14,7 @@ on:
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
       - 'README.md'
+      - 'docs/**'
   workflow_call:
 
 # A new push to a PR cancels the run of the previous one.
