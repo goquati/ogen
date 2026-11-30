@@ -240,6 +240,63 @@ class TestBundler {
         )
     }
 
+    // 3.0 moves a nullable `allOf` to `anyOf: [{allOf: …}, {type: 'null'}]`; references into it follow (#158).
+    @Test
+    fun `references into a migrated nullable allOf point to its new place`() {
+        val result = parse(
+            header + """
+            components:
+              schemas:
+                A: {nullable: true, allOf: [{type: object}]}
+                ToLocal: {${'$'}ref: '#/components/schemas/A/allOf/0'}
+                ToOther: {${'$'}ref: 'common.yaml#/B/allOf/0'}
+                B: {${'$'}ref: 'common.yaml#/B'}
+            """.trimIndent(),
+            "api/common.yaml" to "B: {nullable: true, allOf: [{type: string}]}\n",
+        )
+        assertEquals(emptyList(), result.diagnostics.map { it.toString() })
+        assertEquals(json("""{"${'$'}ref": "#/components/schemas/A/anyOf/0/allOf/0"}"""), result.at("/components/schemas/ToLocal"))
+        assertEquals(json("""{"type": "object"}"""), result.at("/components/schemas/A/anyOf/0/allOf/0"))
+        // Named by the last segment of the pointer, as swagger-parser names an imported target.
+        assertEquals(json("""{"${'$'}ref": "#/components/schemas/0"}"""), result.at("/components/schemas/ToOther"))
+        assertEquals(json("""{"type": "string"}"""), result.at("/components/schemas/0"))
+        // `B` of the other file is migrated, too, so `ToOther` must follow the move to find its target.
+        assertEquals(json("""{"type": "string"}"""), result.at("/components/schemas/B/anyOf/0/allOf/0"))
+    }
+
+    // Positions and written values of places in a migrated nullable `allOf` come from where they were written (#158).
+    @Test
+    fun `problems in a migrated nullable allOf have their position`() {
+        val result = parse(
+            header + """
+            components:
+              schemas:
+                A:
+                  nullable: true
+                  allOf:
+                    - {type: number, minimum: low}
+                B: {${'$'}ref: 'common.yaml#/B'}
+            """.trimIndent(),
+            "api/common.yaml" to "B:\n  nullable: true\n  allOf:\n    - nullable: true\n      allOf:\n        - {type: number, maximum: high}\n",
+        )
+        assertEquals(
+            listOf(
+                "api/root.yaml:8:35 (#/components/schemas/A/anyOf/0/allOf/0/minimum): expected a number, found the string 'low'",
+                "api/common.yaml:6:35 (#/components/schemas/B/anyOf/0/allOf/0/anyOf/0/allOf/0/maximum): expected a number, found the string 'high'",
+            ),
+            result.errors.map { it.toString() },
+        )
+        val bundle = result.bundle!!
+        assertEquals(json("\"low\""), bundle.source(JsonPointer.parse("/components/schemas/A/anyOf/0/allOf/0/minimum")))
+        // Places the migration added: `anyOf` and its wrapper stand at the allOf, the null alternative at `nullable`.
+        fun position(pointer: String, key: Boolean = false) =
+            bundle.locate(JsonPointer.parse(pointer), key).toString().substringBefore(" ")
+        assertEquals("api/root.yaml:7:7", position("/components/schemas/A/anyOf", key = true))
+        assertEquals("api/root.yaml:7:7", position("/components/schemas/A/anyOf/0", key = true))
+        assertEquals("api/root.yaml:6:7", position("/components/schemas/A/anyOf/1/type", key = true))
+        assertEquals(null, bundle.source(JsonPointer.parse("/components/schemas/A/anyOf/1/type")))
+    }
+
     // --- every spec of the repository ---
 
     // Specs with mistakes, to show that code is still generated from them.

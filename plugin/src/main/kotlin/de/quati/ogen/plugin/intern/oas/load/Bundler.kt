@@ -32,7 +32,7 @@ internal class Bundle(
         return document.locationOf(source, key).copy(pointer = pointer)
     }
 
-    /** The document a place in the bundle came from, and the place there. */
+    /** The document a place in the bundle came from, and the place in its migrated [Document.element]. */
     fun origin(pointer: JsonPointer): Pair<Document, JsonPointer> {
         val (moved, origin) = origins.entries
             .filter { (at, _) -> pointer.segments.take(at.segments.size) == at.segments }
@@ -44,10 +44,10 @@ internal class Bundle(
     }
 
     /** What a place in the bundle was in its file, as written: before references were bundled and before migration. */
-    fun source(pointer: JsonPointer): JsonElement? = origin(pointer).let { (document, at) -> document.read.element?.at(at) }
+    fun source(pointer: JsonPointer): JsonElement? = origin(pointer).let { (document, at) -> document.written(at) }
 
     /** The text of the plain scalar at [pointer] if YAML 1.1, as the reader has it, reads it otherwise than YAML 1.2. */
-    fun yaml11Text(pointer: JsonPointer): String? = origin(pointer).let { (document, at) -> document.read.yaml11Scalars[at] }
+    fun yaml11Text(pointer: JsonPointer): String? = origin(pointer).let { (document, at) -> document.yaml11Text(at) }
 }
 
 /**

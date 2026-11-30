@@ -25,8 +25,7 @@ internal data class Located(val document: URI, val pointer: JsonPointer)
  * A reference found while loading: in [document] at [pointer] (the reference string itself) stands [ref], which
  * must point to something of [expected]. [target] is null if [ref] is not a valid reference.
  *
- * In [LoadedSpec.refs], [pointer] is the place in the migrated [Document.element], which differs from the place as
- * written where the migration moved parts (3.0 `nullable` next to `allOf`); [Document.locationOf] takes the latter.
+ * In [LoadedSpec.refs], [pointer] is the place in the migrated [Document.element]; while loading, the place as written.
  */
 internal class RefSite(
     val document: URI,
@@ -37,11 +36,26 @@ internal class RefSite(
 )
 
 /**
- * A loaded document. In [element], every reference the loader found is absolute; [read] keeps the positions.
- * [base] is the URI references in it are relative to: its `$self`, or where it was loaded from.
+ * A loaded document. In [element], every reference the loader found is absolute, and the document is migrated;
+ * [read] keeps the document as written and its positions. [moves] maps places between the two. [base] is the URI
+ * references in it are relative to: its `$self`, or where it was loaded from.
  */
-internal class Document(val uri: URI, val base: URI, val read: ReadResult, val element: JsonElement) {
-    fun locationOf(pointer: JsonPointer, key: Boolean = false): SourceLocation = read.locationOf(pointer, key)
+internal class Document(
+    val uri: URI,
+    val base: URI,
+    val read: ReadResult,
+    val element: JsonElement,
+    val moves: PointerMoves = PointerMoves.NONE,
+) {
+    /** The position of [pointer], a place in [element]; for a place the migration added, of what it was made of. */
+    fun locationOf(pointer: JsonPointer, key: Boolean = false): SourceLocation =
+        read.locationOf(moves.nearestWritten(pointer), key).copy(pointer = pointer)
+
+    /** What [pointer], a place in [element], was as written. */
+    fun written(pointer: JsonPointer): JsonElement? = read.element?.at(moves.written(pointer))
+
+    /** The YAML 1.1 text of the plain scalar at [pointer], a place in [element]; see [ReadResult.yaml11Scalars]. */
+    fun yaml11Text(pointer: JsonPointer): String? = read.yaml11Scalars[moves.written(pointer)]
 }
 
 /** The root document and everything its references reach. */
@@ -50,17 +64,21 @@ internal class LoadedSpec(
     /** The version the root document was written in; all documents are migrated to [OasVersion.LATEST]. */
     val sourceVersion: OasVersion?,
     val documents: Map<URI, Document>,
-    /** Schemas with `$id`, by that URI. */
+    /** Schemas with `$id`, by that URI; at their places as written. */
     val schemaResources: Map<URI, Located>,
     val refs: List<RefSite>,
     val diagnostics: List<Diagnostic>,
 ) {
     val root: Document? get() = documents[rootUri]
 
-    /** Where an absolute reference points to, if that document is loaded. */
-    fun locate(target: RefTarget): Located? =
-        schemaResources[target.document]?.let { Located(it.document, it.pointer + target.pointer) }
+    /** Where an absolute reference points to in the migrated document, if that document is loaded. */
+    fun locate(target: RefTarget): Located? {
+        val written = schemaResources[target.document]?.let { Located(it.document, it.pointer + target.pointer) }
             ?: target.takeIf { it.document in documents }?.let { Located(it.document, it.pointer) }
+            ?: return null
+        val moves = documents.getValue(written.document).moves
+        return Located(written.document, moves.migrated(written.pointer))
+    }
 }
 
 /**
@@ -102,18 +120,14 @@ internal class OasLoader(private val resources: ResourceLoader = ResourceLoader.
         }
         val sourceVersion = rootRaw?.let(::version)
         val replacements = sites.filter { it.target != null }.groupBy { it.document }
-        // The migration may move references (3.0 `nullable` next to `allOf`); the bundler rewrites them where they are now.
-        val relocations = mutableMapOf<URI, (JsonPointer) -> JsonPointer>()
         val documents = raws.values.distinct().filter { it.read.element != null }.associateWith { raw ->
             val absolute = replacements[raw.uri].orEmpty().associate { it.pointer to JsonPrimitive(it.target.toString()) }
             val element = raw.read.element!!.replace(absolute)
-            val migrated = if (sourceVersion == null) element else {
-                val migration = OasMigration(sourceVersion, raw.read::locationOf)
-                migration.migrate(element, schemaPointers[raw.uri].orEmpty(), isRoot = raw.uri == rootUri)
-                    .also { diagnostics += migration.diagnostics }
-                    .also { relocations[raw.uri] = migration::relocate }
-            }
-            Document(raw.uri, raw.base, raw.read, migrated)
+            if (sourceVersion == null) return@associateWith Document(raw.uri, raw.base, raw.read, element)
+            val migration = OasMigration(sourceVersion, raw.read::locationOf)
+            val migrated = migration.migrate(element, schemaPointers[raw.uri].orEmpty(), isRoot = raw.uri == rootUri)
+            diagnostics += migration.diagnostics
+            Document(raw.uri, raw.base, raw.read, migrated, migration.moves)
         }
         return LoadedSpec(
             rootUri = rootUri,
@@ -121,8 +135,9 @@ internal class OasLoader(private val resources: ResourceLoader = ResourceLoader.
             // A document with `$self` is found by that URI and by the one it was loaded from.
             documents = raws.entries.mapNotNull { (uri, raw) -> documents[raw]?.let { uri to it } }.toMap(),
             schemaResources = schemaResources.toMap(),
+            // The migration may move references (3.0 `nullable` next to `allOf`); the bundler rewrites them where they are now.
             refs = sites.map { site ->
-                val pointer = relocations[site.document]?.invoke(site.pointer) ?: site.pointer
+                val pointer = raws[site.document]?.let(documents::get)?.moves?.migrated(site.pointer) ?: site.pointer
                 if (pointer == site.pointer) site else RefSite(site.document, pointer, site.ref, site.target, site.expected)
             },
             diagnostics = diagnostics.toList(),
