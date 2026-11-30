@@ -24,6 +24,9 @@ internal data class Located(val document: URI, val pointer: JsonPointer)
 /**
  * A reference found while loading: in [document] at [pointer] (the reference string itself) stands [ref], which
  * must point to something of [expected]. [target] is null if [ref] is not a valid reference.
+ *
+ * In [LoadedSpec.refs], [pointer] is the place in the migrated [Document.element], which differs from the place as
+ * written where the migration moved parts (3.0 `nullable` next to `allOf`); [Document.locationOf] takes the latter.
  */
 internal class RefSite(
     val document: URI,
@@ -99,6 +102,8 @@ internal class OasLoader(private val resources: ResourceLoader = ResourceLoader.
         }
         val sourceVersion = rootRaw?.let(::version)
         val replacements = sites.filter { it.target != null }.groupBy { it.document }
+        // The migration may move references (3.0 `nullable` next to `allOf`); the bundler rewrites them where they are now.
+        val relocations = mutableMapOf<URI, (JsonPointer) -> JsonPointer>()
         val documents = raws.values.distinct().filter { it.read.element != null }.associateWith { raw ->
             val absolute = replacements[raw.uri].orEmpty().associate { it.pointer to JsonPrimitive(it.target.toString()) }
             val element = raw.read.element!!.replace(absolute)
@@ -106,6 +111,7 @@ internal class OasLoader(private val resources: ResourceLoader = ResourceLoader.
                 val migration = OasMigration(sourceVersion, raw.read::locationOf)
                 migration.migrate(element, schemaPointers[raw.uri].orEmpty(), isRoot = raw.uri == rootUri)
                     .also { diagnostics += migration.diagnostics }
+                    .also { relocations[raw.uri] = migration::relocate }
             }
             Document(raw.uri, raw.base, raw.read, migrated)
         }
@@ -115,7 +121,10 @@ internal class OasLoader(private val resources: ResourceLoader = ResourceLoader.
             // A document with `$self` is found by that URI and by the one it was loaded from.
             documents = raws.entries.mapNotNull { (uri, raw) -> documents[raw]?.let { uri to it } }.toMap(),
             schemaResources = schemaResources.toMap(),
-            refs = sites.toList(),
+            refs = sites.map { site ->
+                val pointer = relocations[site.document]?.invoke(site.pointer) ?: site.pointer
+                if (pointer == site.pointer) site else RefSite(site.document, pointer, site.ref, site.target, site.expected)
+            },
             diagnostics = diagnostics.toList(),
         )
     }
