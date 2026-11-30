@@ -38,6 +38,19 @@ internal class OasMigration(
 ) {
     val diagnostics = mutableListOf<Diagnostic>()
 
+    // Parts moved by the migration: from where (in the document as written) to where.
+    private val moves = mutableListOf<Pair<JsonPointer, JsonPointer>>()
+
+    /**
+     * Where [pointer], a place in the document as written, is after [migrate]; references found while loading
+     * must be bundled at their new place.
+     */
+    fun relocate(pointer: JsonPointer): JsonPointer =
+        // Deepest first: a move only changes the segments after its own place, so shallower moves still match.
+        moves.sortedByDescending { it.first.segments.size }.fold(pointer) { current, (from, to) ->
+            current.relativeTo(from)?.let { to + it } ?: current
+        }
+
     /** The document with its schemas at [schemaPointers] migrated; with [isRoot], `openapi` is set to 3.2. */
     fun migrate(element: JsonElement, schemaPointers: Set<JsonPointer>, isRoot: Boolean): JsonElement {
         val migrated = if (from == OasVersion.V3_0 && schemaPointers.isNotEmpty()) {
@@ -107,6 +120,7 @@ internal class OasMigration(
                 }
                 schema.clear()
                 schema.putAll(replaced)
+                moves += (pointer / "allOf") to (pointer / "anyOf" / 0 / "allOf")
             }
         }
     }

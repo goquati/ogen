@@ -46,6 +46,42 @@ class TestRecommendationChecks {
         )
     }
 
+    // In 3.0 the migration moves a nullable `allOf` into `anyOf: [{allOf: …}, {type: 'null'}]`; its references are
+    // still local there, also when one nullable `allOf` lies in another (#157).
+    @Test
+    fun `schemas behind a nullable allOf in 3_0 are used`() {
+        val spec = spec(
+            "openapi: 3.0.3\ninfo: {title: t, version: '1'}\n" + """
+            paths:
+              /u:
+                get:
+                  responses:
+                    '200':
+                      description: ok
+                      content:
+                        application/json:
+                          schema: {${'$'}ref: '#/components/schemas/U'}
+            components:
+              schemas:
+                U:
+                  type: object
+                  properties:
+                    status: {allOf: [{${'$'}ref: '#/components/schemas/S'}], nullable: true}
+                    nested:
+                      nullable: true
+                      allOf:
+                        - properties:
+                            inner: {allOf: [{${'$'}ref: '#/components/schemas/Inner'}], nullable: true}
+                        - {${'$'}ref: '#/components/schemas/Outer'}
+                S: {type: string, enum: [a, b]}
+                Inner: {type: object}
+                Outer: {type: object}
+                Orphan: {type: object}
+            """.trimIndent()
+        )
+        assertEquals(listOf("schema 'Orphan' is not used by any operation"), unusedSchemaWarnings(spec))
+    }
+
     // A kept schema counts as used, and so do the schemas it refers to; only `true`, also quoted, keeps one.
     @Test
     fun `schemas kept with x-ogen-keep`() {
