@@ -38,21 +38,10 @@ internal class OasMigration(
 ) {
     val diagnostics = mutableListOf<Diagnostic>()
 
-    // Parts moved by the migration: from where (in the document as written) to where.
-    private val moves = mutableListOf<Pair<JsonPointer, JsonPointer>>()
+    private val moved = mutableListOf<Pair<JsonPointer, JsonPointer>>()
 
-    // Deepest first: a move only changes the segments after its own place, so shallower moves still match.
-    // Sorted once, on the first [relocate], which only comes after [migrate].
-    private val deepestFirst by lazy { moves.sortedByDescending { it.first.segments.size } }
-
-    /**
-     * Where [pointer], a place in the document as written, is after [migrate]; references found while loading
-     * must be bundled at their new place.
-     */
-    fun relocate(pointer: JsonPointer): JsonPointer =
-        deepestFirst.fold(pointer) { current, (from, to) ->
-            current.relativeTo(from)?.let { to + it } ?: current
-        }
+    /** The parts [migrate] moved; read after it. */
+    val moves: PointerMoves get() = PointerMoves(moved.toList())
 
     /** The document with its schemas at [schemaPointers] migrated; with [isRoot], `openapi` is set to 3.2. */
     fun migrate(element: JsonElement, schemaPointers: Set<JsonPointer>, isRoot: Boolean): JsonElement {
@@ -123,7 +112,7 @@ internal class OasMigration(
                 }
                 schema.clear()
                 schema.putAll(replaced)
-                moves += (pointer / "allOf") to (pointer / "anyOf" / 0 / "allOf")
+                moved += (pointer / "allOf") to (pointer / "anyOf" / 0 / "allOf")
             }
         }
     }
@@ -152,5 +141,27 @@ internal class OasMigration(
                 }
             }
         }
+    }
+}
+
+/**
+ * Parts of a document the migration moved (3.0 `nullable` next to `allOf`): from where, in the document as written,
+ * to where. Both places of a move are in written coordinates above the moved part, so moves nested in another move
+ * are applied first ([migrated]) or last ([written]).
+ */
+internal class PointerMoves(moves: List<Pair<JsonPointer, JsonPointer>>) {
+    private val deepestFirst = moves.sortedByDescending { it.first.segments.size }
+    private val shallowestFirst = deepestFirst.asReversed()
+
+    /** Where [pointer], a place in the document as written, is after the migration. */
+    fun migrated(pointer: JsonPointer): JsonPointer =
+        deepestFirst.fold(pointer) { current, (from, to) -> current.relativeTo(from)?.let { to + it } ?: current }
+
+    /** Where [pointer], a place in the migrated document, was written; a place the migration added stays as it is. */
+    fun written(pointer: JsonPointer): JsonPointer =
+        shallowestFirst.fold(pointer) { current, (from, to) -> current.relativeTo(to)?.let { from + it } ?: current }
+
+    companion object {
+        val NONE = PointerMoves(emptyList())
     }
 }
