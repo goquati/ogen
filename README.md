@@ -1,5 +1,10 @@
 # ogen - OpenAPI Generator for Kotlin
 
+[![Check](https://github.com/goquati/ogen/actions/workflows/check.yml/badge.svg)](https://github.com/goquati/ogen/actions/workflows/check.yml)
+[![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/de.quati.ogen)](https://plugins.gradle.org/plugin/de.quati.ogen)
+[![Maven Central](https://img.shields.io/maven-central/v/de.quati.ogen/core)](https://central.sonatype.com/namespace/de.quati.ogen)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 `ogen` is a Gradle plugin that generates Kotlin code from OpenAPI specifications. It is designed to be idiomatic,
 supporting both Kotlin Multiplatform (KMP) and modern server/client frameworks.
 
