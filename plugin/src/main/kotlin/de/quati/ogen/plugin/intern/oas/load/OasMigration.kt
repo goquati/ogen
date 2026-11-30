@@ -41,13 +41,16 @@ internal class OasMigration(
     // Parts moved by the migration: from where (in the document as written) to where.
     private val moves = mutableListOf<Pair<JsonPointer, JsonPointer>>()
 
+    // Deepest first: a move only changes the segments after its own place, so shallower moves still match.
+    // Sorted once, on the first [relocate], which only comes after [migrate].
+    private val deepestFirst by lazy { moves.sortedByDescending { it.first.segments.size } }
+
     /**
      * Where [pointer], a place in the document as written, is after [migrate]; references found while loading
      * must be bundled at their new place.
      */
     fun relocate(pointer: JsonPointer): JsonPointer =
-        // Deepest first: a move only changes the segments after its own place, so shallower moves still match.
-        moves.sortedByDescending { it.first.segments.size }.fold(pointer) { current, (from, to) ->
+        deepestFirst.fold(pointer) { current, (from, to) ->
             current.relativeTo(from)?.let { to + it } ?: current
         }
 

@@ -24,6 +24,9 @@ internal data class Located(val document: URI, val pointer: JsonPointer)
 /**
  * A reference found while loading: in [document] at [pointer] (the reference string itself) stands [ref], which
  * must point to something of [expected]. [target] is null if [ref] is not a valid reference.
+ *
+ * In [LoadedSpec.refs], [pointer] is the place in the migrated [Document.element], which differs from the place as
+ * written where the migration moved parts (3.0 `nullable` next to `allOf`); [Document.locationOf] takes the latter.
  */
 internal class RefSite(
     val document: URI,
