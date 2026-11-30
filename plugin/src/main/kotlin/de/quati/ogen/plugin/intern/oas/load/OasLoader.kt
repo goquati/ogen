@@ -47,9 +47,9 @@ internal class Document(
     val element: JsonElement,
     val moves: PointerMoves = PointerMoves.NONE,
 ) {
-    /** The position of [pointer], a place in [element]. */
+    /** The position of [pointer], a place in [element]; for a place the migration added, of what it was made of. */
     fun locationOf(pointer: JsonPointer, key: Boolean = false): SourceLocation =
-        read.locationOf(moves.written(pointer), key).copy(pointer = pointer)
+        read.locationOf(moves.nearestWritten(pointer), key).copy(pointer = pointer)
 
     /** What [pointer], a place in [element], was as written. */
     fun written(pointer: JsonPointer): JsonElement? = read.element?.at(moves.written(pointer))

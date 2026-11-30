@@ -161,6 +161,19 @@ internal class PointerMoves(moves: List<Pair<JsonPointer, JsonPointer>>) {
     fun written(pointer: JsonPointer): JsonPointer =
         shallowestFirst.fold(pointer) { current, (from, to) -> current.relativeTo(to)?.let { from + it } ?: current }
 
+    /**
+     * The written place closest to [pointer], a place in the migrated document: for a place the migration added
+     * (`anyOf` and its `allOf` wrapper stand for the `allOf`, the `{type: 'null'}` alternative for `nullable`), the
+     * place it was made of; otherwise [written]. Only for positions: the value written there is a different one.
+     */
+    fun nearestWritten(pointer: JsonPointer): JsonPointer {
+        val written = written(pointer)
+        val (from, rest) = deepestFirst.firstNotNullOfOrNull { (from, _) ->
+            written.relativeTo(from.parent!! / "anyOf")?.let { from to it }
+        } ?: return written
+        return if (rest.segments.firstOrNull() == "1") from.parent!! / "nullable" else from
+    }
+
     companion object {
         val NONE = PointerMoves(emptyList())
     }
