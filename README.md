@@ -250,6 +250,10 @@ The plugin registers the following tasks:
 - JDK 21 or higher
 - Kotlin 2.2 or higher
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and submit changes.
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
