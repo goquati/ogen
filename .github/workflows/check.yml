@@ -4,12 +4,14 @@ on:
   pull_request:
     paths-ignore:
       - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
       - 'README.md'
   # setup-gradle only writes its cache on the default branch; the runs on main fill the cache the PRs read.
   push:
     branches: [main]
     paths-ignore:
       - 'CHANGELOG.md'
+      - 'CONTRIBUTING.md'
       - 'README.md'
   workflow_call:
 
