@@ -4,9 +4,14 @@
 [![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/de.quati.ogen)](https://plugins.gradle.org/plugin/de.quati.ogen)
 [![Maven Central](https://img.shields.io/maven-central/v/de.quati.ogen/core)](https://central.sonatype.com/namespace/de.quati.ogen)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Playground](https://img.shields.io/badge/try_it-playground-7f52ff)](https://playground.ogen.quati.de)
 
 `ogen` is a Gradle plugin that generates Kotlin code from OpenAPI specifications. It is designed to be idiomatic,
 supporting both Kotlin Multiplatform (KMP) and modern server/client frameworks.
+
+**Try it in the browser: [playground.ogen.quati.de](https://playground.ogen.quati.de).** Paste a spec, set the
+generator options in an `ogen {}` block, and see the generated Kotlin and the validator's findings. The generator runs
+in the browser, so the spec never leaves your machine; *Copy* gives the configuration for your `build.gradle.kts`.
 
 ## Features
 
@@ -136,7 +141,8 @@ kotlin {
 ## Configuration
 
 Configure the generator using the `ogen` extension. `utilPackageName`, a spec (`specFile` or `specMerge`) and `model`
-are required; everything else is optional.
+are required; everything else is optional. In the [playground](https://playground.ogen.quati.de) you can try the
+options on your spec and copy the resulting block.
 
 ```kotlin
 ogen {
