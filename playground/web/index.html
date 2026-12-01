@@ -133,6 +133,7 @@
   <button id="run" disabled>Generate<kbd id="shortcut">⌘↵</kbd></button>
   <label class="auto"><input type="checkbox" id="auto" checked> Generate while typing</label>
   <button id="reset" class="secondary" title="Back to the example spec and the default options">Reset</button>
+  <button id="share" class="secondary" title="Copy a link to this spec and these options">Share</button>
   <span class="status" id="status">Loading…</span>
 </header>
 <main>
@@ -231,19 +232,22 @@ components:
     serverSpringV4: { enabled: true, postfix: "Api", addOperationContext: false, apiResponse: false },
   };
   const STORAGE_KEY = "ogen-playground-options";
-  let options = structuredClone(DEFAULT_OPTIONS);
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved) options = Object.assign(structuredClone(DEFAULT_OPTIONS), saved,
+  /** Saved or shared options on top of the defaults, so settings added since then get their default. */
+  function withDefaults(saved) {
+    const o = Object.assign(structuredClone(DEFAULT_OPTIONS), saved,
       ...["validator", "model", "clientKtor", "serverSpringV4"].map(k => ({ [k]: { ...DEFAULT_OPTIONS[k], ...saved[k] } })));
-  } catch (_) {}
-  // naming conventions were plain names before they had options
-  for (const naming of [options.validator.naming, options.validator.naming?.parameter])
-    for (const [k, v] of Object.entries(naming ?? {})) if (typeof v === "string") naming[k] = { name: v };
+    // naming conventions were plain names before they had options
+    for (const naming of [o.validator.naming, o.validator.naming?.parameter])
+      for (const [k, v] of Object.entries(naming ?? {})) if (typeof v === "string") naming[k] = { name: v };
+    return o;
+  }
+  // the saved options are loaded at the start, once everything to check them is defined
+  let options = structuredClone(DEFAULT_OPTIONS);
 
   const get = path => path.split(".").reduce((o, k) => o?.[k], options);
   function changed() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(options)); } catch (_) {}
+    scheduleUrlUpdate();
     renderDsl();
     run();
   }
@@ -566,8 +570,12 @@ components:
           const fit = () => input.style.width = `${Math.max(1, input.value.length)}ch`;
           fit();
           // a cleared name of except(…) is removed
-          const apply = () => input.value === "" && /\.except\.\d+$/.test(p.str) ? unset(p.str) : set(p.str, input.value);
-          input.oninput = () => { fit(); clearTimeout(input.timer); input.timer = setTimeout(apply, 400); };
+          const apply = () => {
+            clearTimeout(input.timer);
+            pendingInputs.delete(apply);
+            input.value === "" && /\.except\.\d+$/.test(p.str) ? unset(p.str) : set(p.str, input.value);
+          };
+          input.oninput = () => { fit(); clearTimeout(input.timer); pendingInputs.add(apply); input.timer = setTimeout(apply, 400); };
           code.append(input);
         } else {
           code.append(Object.assign(document.createElement("span"), { className: p.cls, textContent: p.text }));
@@ -586,22 +594,32 @@ components:
     }
   }
 
-  $("copy").onclick = async e => {
-    e.preventDefault(); // inside the summary: don't collapse the panel
-    const text = dslText();
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
-    } catch (_) {
+  /** Text field edits not yet in the options: they're applied 400 ms after the last keystroke. */
+  const pendingInputs = new Set();
+  /** Applies them now, e.g. before the options are copied. */
+  const applyPendingInputs = () => [...pendingInputs].forEach(apply => apply());
+
+  // Not async on purpose: Safari copies only when the write starts right in the click, before any await.
+  function copyText(text) {
+    const viaTextarea = () => {
       // e.g. a page opened from file:// in a browser that only allows the clipboard API on https
       const area = Object.assign(document.createElement("textarea"), { value: text });
       area.style.position = "fixed"; area.style.opacity = "0";
       document.body.append(area);
       area.select();
+      let ok = false;
       try { ok = document.execCommand("copy"); } catch (_) {}
       area.remove();
-    }
+      return ok;
+    };
+    if (!navigator.clipboard?.writeText) return Promise.resolve(viaTextarea());
+    return navigator.clipboard.writeText(text).then(() => true, viaTextarea);
+  }
+
+  $("copy").onclick = async e => {
+    e.preventDefault(); // inside the summary: don't collapse the panel
+    applyPendingInputs();
+    const ok = await copyText(dslText());
     $("copied").textContent = ok ? "copied" : "copy failed";
     setTimeout(() => $("copied").textContent = "", 1500);
   };
@@ -666,6 +684,10 @@ components:
       const paths = Object.keys(files);
       select(paths.includes(selected) ? selected : paths[0] ?? null);
       renderMessages(result.messages, result.error);
+      if (linkError) {
+        $("message-list").prepend(Object.assign(document.createElement("li"), { className: "WARN", textContent: linkError }));
+        linkError = null;
+      }
       const ms = Math.round(performance.now() - t);
       if (result.error) {
         $("status").textContent = "Generation failed";
@@ -678,6 +700,7 @@ components:
 
   let timer;
   specEditor.on("change", () => {
+    scheduleUrlUpdate();
     if (!$("auto").checked) return;
     clearTimeout(timer);
     timer = setTimeout(run, 600);
@@ -694,12 +717,143 @@ components:
     options = structuredClone(DEFAULT_OPTIONS);
     selected = null;
     specEditor.setValue(DEFAULT_SPEC);
+    scheduleUrlUpdate();
     renderDsl();
     run();
   };
-  $("run").disabled = false;
-  renderDsl();
-  run();
+
+  // ---- The spec and the options in the URL ----
+  // The fragment #code=… holds {spec?, options?} (each only when it differs from the default) as JSON,
+  // deflate-compressed and base64url-encoded. A fragment never reaches the server and has no practical length limit.
+  // The URL follows every edit, so a reload keeps the state and the address bar is always a share link.
+  const toBase64Url = bytes => {
+    let s = "";
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const fromBase64Url = code => Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  const pipe = (data, transform) => new Response(new Blob([data]).stream().pipeThrough(transform));
+
+  async function encodeState(state) {
+    return toBase64Url(new Uint8Array(await pipe(JSON.stringify(state), new CompressionStream("deflate-raw")).arrayBuffer()));
+  }
+  async function decodeState(code) {
+    return JSON.parse(await pipe(fromBase64Url(code), new DecompressionStream("deflate-raw")).text());
+  }
+
+  async function shareUrl() {
+    const state = {};
+    const spec = specEditor.getValue();
+    if (spec !== DEFAULT_SPEC) state.spec = spec;
+    if (JSON.stringify(options) !== JSON.stringify(DEFAULT_OPTIONS)) state.options = options;
+    const url = new URL(location.href);
+    url.hash = Object.keys(state).length ? "code=" + await encodeState(state) : "";
+    return url.href;
+  }
+
+  let urlTimer, urlVersion = 0, urlPending = false;
+  function scheduleUrlUpdate() {
+    urlPending = true;
+    clearTimeout(urlTimer);
+    urlTimer = setTimeout(() => updateUrl().catch(() => {}), 300);
+  }
+  async function updateUrl() {
+    clearTimeout(urlTimer);
+    const version = ++urlVersion;
+    const href = await shareUrl();
+    // an older, slower encoding must not overwrite a newer one
+    if (version === urlVersion) {
+      if (href !== location.href) history.replaceState(history.state, "", href);
+      urlPending = false;
+    }
+    return href;
+  }
+
+  /**
+   * Saved or linked options with their defaults, if the page can show them: they may come from an older or newer
+   * playground, or from a link edited by hand. Throws if they can't be shown.
+   */
+  function usableOptions(saved) {
+    if (typeof saved !== "object" || saved === null || Array.isArray(saved)) throw new Error("not an object");
+    const o = withDefaults(saved);
+    for (const key of ["typeMappings", "schemaMappings"])
+      if (!Array.isArray(o.model[key]) || o.model[key].some(m => typeof m !== "object" || m === null))
+        throw new Error(`model.${key} is not a list`);
+    const previous = options;
+    options = o;
+    try { dslText(); } finally { options = previous; } // what renderDsl needs, without touching the page
+    return o;
+  }
+  function savedOptions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved) return usableOptions(saved);
+    } catch (_) {}
+    return structuredClone(DEFAULT_OPTIONS);
+  }
+
+  function applyState(newOptions, spec) {
+    options = newOptions;
+    selected = null;
+    specEditor.setValue(spec);
+    clearTimeout(timer); // from the change event of setValue: run() follows anyway
+  }
+
+  let linkError = null;
+  /**
+   * Shows the state of the URL's #code=… link; options from a link win over the saved ones. Without a link the page
+   * keeps its state at the start, and goes back to the saved options and the example spec later (e.g. on Back).
+   * Afterwards the URL matches the page, also when the link was broken.
+   */
+  async function loadFromUrl(initial) {
+    // an encoding of the state before must not overwrite the new URL
+    urlVersion++;
+    clearTimeout(urlTimer);
+    const code = new URLSearchParams(location.hash.slice(1)).get("code");
+    if (code) {
+      try {
+        const state = await decodeState(code);
+        applyState(usableOptions(state.options ?? {}), typeof state.spec === "string" ? state.spec : DEFAULT_SPEC);
+        clearTimeout(urlTimer); // the URL is the link that was just loaded
+        urlPending = false;
+        return;
+      } catch (_) {
+        linkError = "This link's spec and options could not be read: the link may be cut off.";
+      }
+    } else if (!initial) {
+      applyState(savedOptions(), DEFAULT_SPEC);
+    }
+    // e.g. saved options, a spec the browser restored, or instead of a broken link
+    await updateUrl().catch(() => {});
+  }
+  // a link pasted into the address bar of an open playground, or Back, only changes the fragment
+  addEventListener("hashchange", async () => {
+    await loadFromUrl(false);
+    renderDsl();
+    run();
+  });
+
+  $("share").onclick = async () => {
+    applyPendingInputs();
+    // The URL is the share link once it caught up with the last edit, which takes about 300 ms: then copy it
+    // right in the click. A click right after an edit has to wait for the encoding, which Safari may refuse.
+    let ok;
+    try {
+      ok = await (urlPending ? updateUrl().then(copyText) : copyText(location.href));
+    } catch (_) {
+      ok = false; // e.g. a browser without CompressionStream
+    }
+    $("share").textContent = ok ? "Link copied" : "Copy failed";
+    setTimeout(() => $("share").textContent = "Share", 1500);
+  };
+
+  (async () => {
+    options = savedOptions();
+    await loadFromUrl(true);
+    $("run").disabled = false;
+    renderDsl();
+    run();
+  })();
 </script>
 </body>
 </html>

@@ -12,6 +12,7 @@ supporting both Kotlin Multiplatform (KMP) and modern server/client frameworks.
 **Try it in the browser: [playground.ogen.quati.de](https://playground.ogen.quati.de).** Paste a spec, set the
 generator options in an `ogen {}` block, and see the generated Kotlin and the validator's findings. The generator runs
 in the browser, so the spec never leaves your machine; *Copy* gives the configuration for your `build.gradle.kts`.
+*Share* copies a link with the spec and the options, compressed into the URL fragment, which isn't sent to any server.
 
 ## Features
 
