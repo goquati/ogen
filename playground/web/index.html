@@ -117,13 +117,55 @@
   footer { padding: 4px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); display: flex; gap: 16px; }
   footer a { color: inherit; }
 
+  .actions { display: flex; gap: 12px; }
+  .code-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* only on narrow screens */
+  #more, .tabs, #file-select, .dsl-panel .hint { display: none; }
+
+  /* Narrow screens: a tab bar and one view at a time, in the full height, instead of five stacked panes. */
   @media (max-width: 900px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
-    .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
-    .output { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-    .files { max-height: 140px; border-right: 0; border-bottom: 1px solid var(--line); }
-    body { height: auto; min-height: 100%; }
-    .editor { min-height: 40vh; }
+    body { height: 100dvh; }
+    header { flex-wrap: nowrap; gap: 8px; padding: 8px 12px; position: relative; }
+    header h1 { font-size: 15px; margin-right: auto; white-space: nowrap; }
+    kbd, label.auto, .status { display: none; }
+    #more { display: block; padding: 6px 12px; }
+    .actions { display: none; position: absolute; z-index: 10; right: 12px; top: calc(100% - 2px); flex-direction: column;
+               gap: 4px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+               box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+    .actions.open { display: flex; }
+    .actions button { text-align: left; min-width: 140px; }
+
+    .tabs { display: flex; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .tabs button { flex: 1; background: none; color: var(--muted); border-radius: 0; padding: 10px 4px 8px;
+                   border-bottom: 2px solid transparent; font-weight: 500; white-space: nowrap; }
+    .tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
+    .badge { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 8px; }
+    .badge:empty { display: none; }
+    .badge.err { background: var(--err); color: var(--bg); } .badge.warn { background: var(--warn); color: var(--bg); }
+
+    /* the sections' children are the views: only the selected one is shown, in the full height */
+    main { display: flex; flex-direction: column; }
+    main > section.pane { display: contents; }
+    [data-view] { display: none !important; }
+    body[data-tab="spec"] [data-view="spec"], body[data-tab="options"] [data-view="options"],
+    body[data-tab="code"] [data-view="code"], body[data-tab="problems"] [data-view="problems"] {
+      display: flex !important; flex: 1; min-height: 0; max-height: none; flex-direction: column; border-top: 0; }
+    details[data-view] > summary { cursor: default; }
+    details[data-view] > summary::before { content: none !important; }
+
+    .dsl-panel .hint { display: block; margin: 0; padding: 8px 16px 0; font-size: 12px; color: var(--muted); }
+    .dsl { flex: 1; max-height: none; }
+    .messages ul { flex: 1; }
+
+    #file-title, .files { display: none; }
+    #file-select { display: block; flex: 1; min-width: 0; font: 13px var(--mono); color: var(--fg); background: var(--bg);
+                   border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; text-transform: none; letter-spacing: 0; }
+    .output { grid-template-columns: minmax(0, 1fr); }
+    footer { display: none; }
+  }
+  /* touch: no hover to reveal the remove buttons */
+  @media (hover: none) {
+    .dsl .remove { opacity: 1; }
   }
 </style>
 </head>
@@ -132,13 +174,23 @@
   <h1>ogen <span>Playground</span></h1>
   <button id="run" disabled>Generate<kbd id="shortcut">⌘↵</kbd></button>
   <label class="auto"><input type="checkbox" id="auto" checked> Generate while typing</label>
-  <button id="reset" class="secondary" title="Back to the example spec and the default options">Reset</button>
-  <button id="share" class="secondary" title="Copy a link to this spec and these options">Share</button>
+  <div class="actions" id="actions">
+    <button id="reset" class="secondary" title="Back to the example spec and the default options">Reset</button>
+    <button id="share" class="secondary" title="Copy a link to this spec and these options">Share</button>
+  </div>
+  <button id="more" class="secondary" aria-label="More" aria-expanded="false" aria-controls="actions">⋯</button>
   <span class="status" id="status">Loading…</span>
 </header>
+<!-- narrow screens: one view at a time -->
+<nav class="tabs" id="tabs" role="tablist">
+  <button role="tab" data-tab="spec">Spec</button>
+  <button role="tab" data-tab="options">Options</button>
+  <button role="tab" data-tab="code">Kotlin</button>
+  <button role="tab" data-tab="problems">Problems <span class="badge" id="badge"></span></button>
+</nav>
 <main>
   <section class="pane left">
-   <div class="pane">
+   <div class="pane" data-view="spec">
     <div class="pane-title">OpenAPI spec (YAML or JSON)</div>
     <div class="editor"><textarea id="spec" autocomplete="off">openapi: 3.1.0
 info: { title: Users, version: 1.0.0 }
@@ -170,18 +222,22 @@ components:
       enum: [admin, member, guest]
 </textarea></div>
    </div>
-    <details class="dsl-panel" open>
+    <details class="dsl-panel" open data-view="options">
       <summary class="pane-title">Generator options · build.gradle.kts <span class="copied" id="copied"></span><button id="copy">Copy</button></summary>
+      <p class="hint">Tap values to change them, + adds settings, × removes them.</p>
       <div class="dsl" id="dsl" aria-label="Generator options"></div>
     </details>
   </section>
   <section class="pane">
-    <div class="pane-title"><span id="file-title">Generated Kotlin</span></div>
+   <div class="code-view" data-view="code">
+    <div class="pane-title"><span id="file-title">Generated Kotlin</span>
+      <select id="file-select" aria-label="Generated file"></select></div>
     <div class="output">
       <nav class="files" id="files" aria-label="Generated files"></nav>
       <div class="editor"><textarea id="code"></textarea></div>
     </div>
-    <details class="messages" id="messages" open>
+   </div>
+    <details class="messages" id="messages" open data-view="problems">
       <summary>Validator <span class="count" id="counts"></span></summary>
       <ul id="message-list"></ul>
     </details>
@@ -630,6 +686,7 @@ components:
     codeView.scrollTo(0, 0);
     $("file-title").textContent = path ? path.split("/").pop() : "Generated Kotlin";
     document.querySelectorAll(".files button").forEach(b => b.classList.toggle("active", b.dataset.path === path));
+    $("file-select").value = path ?? "";
   }
 
   function renderFiles() {
@@ -651,7 +708,15 @@ components:
     }
     if (!nodes.length) nodes.push(Object.assign(document.createElement("div"), { className: "empty", textContent: "No files generated." }));
     $("files").replaceChildren(...nodes);
+    // the same list as a dropdown, for narrow screens
+    $("file-select").replaceChildren(...[...byDir].map(([dir, paths]) => {
+      const group = Object.assign(document.createElement("optgroup"), { label: dir.replaceAll("/", ".") });
+      group.append(...paths.map(path => new Option(path.split("/").pop(), path)));
+      return group;
+    }));
+    if (!byDir.size) $("file-select").append(new Option("No files generated.", ""));
   }
+  $("file-select").onchange = e => select(e.target.value || null);
 
   function renderMessages(messages, error) {
     const items = messages.map(m => Object.assign(document.createElement("li"), { className: m.level, textContent: m.text }));
@@ -665,7 +730,39 @@ components:
       ...(!errors && !warnings ? [Object.assign(document.createElement("span"), { className: "count ok",
         textContent: options.validator.enabled ? "no issues" : "validator off" })] : []),
     );
+    const badge = $("badge");
+    badge.textContent = errors || warnings || "";
+    badge.className = "badge" + (errors ? " err" : warnings ? " warn" : "");
+    badge.title = $("counts").textContent;
   }
+
+  // ---- Narrow screens: tabs for the views, Reset and Share in the ⋯ menu ----
+  const narrow = matchMedia("(max-width: 900px)");
+  function showTab(tab) {
+    document.body.dataset.tab = tab;
+    document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === tab));
+    // the panels are <details>: always open as a tab
+    document.querySelectorAll(`details[data-view="${tab}"]`).forEach(d => d.open = true);
+    // an editor that was hidden measures itself again
+    if (tab === "spec") specEditor.refresh();
+    if (tab === "code") codeView.refresh();
+  }
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  showTab("spec");
+  // a tab's panel can't be collapsed
+  document.querySelectorAll("details[data-view] > summary").forEach(s => s.addEventListener("click", e => {
+    if (narrow.matches) e.preventDefault();
+  }));
+  // from narrow to wide (e.g. rotating a tablet): every editor is visible again
+  narrow.addEventListener("change", () => { specEditor.refresh(); codeView.refresh(); });
+
+  const toggleMore = open => {
+    $("actions").classList.toggle("open", open);
+    $("more").setAttribute("aria-expanded", open);
+  };
+  $("more").onclick = e => { e.stopPropagation(); toggleMore(!$("actions").classList.contains("open")); };
+  document.addEventListener("click", e => { if (!e.target.closest("#actions")) toggleMore(false); });
+  $("reset").addEventListener("click", () => toggleMore(false));
 
   function run() {
     $("status").textContent = "Generating…";
