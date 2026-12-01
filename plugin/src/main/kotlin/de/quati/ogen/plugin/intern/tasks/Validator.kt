@@ -5,7 +5,7 @@ import de.quati.ogen.plugin.ValidatorRule
 import de.quati.ogen.plugin.intern.model.config.SpecConfig
 import de.quati.ogen.plugin.intern.model.config.SpecConfigs
 import de.quati.ogen.plugin.intern.validation.ValidatedSpec
-import org.gradle.api.GradleException
+import de.quati.ogen.plugin.intern.OgenException
 import org.slf4j.Logger
 
 internal class Validator(
@@ -34,7 +34,7 @@ internal class Validator(
         ) {
             val validatorConfig = config.validatorConfig ?: return
             // A project can validate several specs; every header and exception names the one it is about.
-            val specName = "spec '${config.inputConfig}'"
+            val specName = "spec '${config.specName}'"
             logger.info("Validating $specName")
 
             val result = config.oasParseResult
@@ -57,7 +57,7 @@ internal class Validator(
             if (parserFailed || errors.isNotEmpty()) {
                 logger.error("\nThe $specName is invalid.\nIssues:\n")
                 errors.forEach { logger.error(formatIssue(it)) }
-                throw GradleException(
+                throw OgenException(
                     if (parserFailed) "Validation of the $specName failed."
                     else "Found ${errors.size} errors in the $specName."
                 )

@@ -9,6 +9,11 @@ import de.quati.ogen.plugin.intern.model.TypeWithFormat
 import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 import de.quati.ogen.plugin.intern.model.config.InputConfig
 import de.quati.ogen.plugin.intern.model.config.SpecConfig
+import de.quati.ogen.plugin.intern.buildMergedSpec
+import de.quati.ogen.plugin.intern.oas.OasParser
+import de.quati.ogen.plugin.intern.oas.OasParseResult
+import java.net.URI
+import de.quati.ogen.plugin.intern.oas.load.ResourceLoader
 import kotlin.collections.mutableMapOf
 import kotlin.io.path.Path
 import kotlin.io.path.isDirectory
@@ -69,7 +74,19 @@ public open class SpecsConfigBuilder {
     public class SpecConfingBuilder(
         public val rootPackageName: String?,
     ) {
-        private var inputConfig: InputConfig? = null
+        /** Names the spec in messages, and reads it. */
+        private var input: Pair<String, () -> OasParseResult>? = null
+
+        private fun input(config: InputConfig) {
+            input = config.toString() to { OasParser.parse(config.specPath(), ResourceLoader.default()) }
+        }
+
+        /** A spec given as text, read without a file system; it can only refer to itself. */
+        internal fun specText(text: String, name: String = "spec.yaml") = apply {
+            val uri = URI("file:///$name")
+            val loader = ResourceLoader { if (it == uri) ResourceLoader.Resource.Text(text, name) else ResourceLoader.Resource.Failure("only the spec itself can be read") }
+            input = name to { OasParser.parse(uri, loader) }
+        }
         private val generatorConfigs = mutableMapOf<KClass<out GeneratorConfig>, GeneratorConfig>()
         private var validatorConfig: ValidatorConfig? = null
         private var operationIdGenerator: ((EndpointInfo) -> String?)? = null
@@ -95,7 +112,7 @@ public open class SpecsConfigBuilder {
 
         public fun specFile(path: String): SpecConfingBuilder = apply {
             val path = Path(path).also { check(it.isRegularFile()) { "spec file '$path' does not exist" } }
-            inputConfig = InputConfig.File(path = path)
+            input(InputConfig.File(path = path))
         }
 
         public fun specMerge(
@@ -107,15 +124,17 @@ public open class SpecsConfigBuilder {
             mergedFileAdditional: Map<String, Any?> = emptyMap(),
         ): SpecConfingBuilder = apply {
             val path = Path(path).also { check(it.isDirectory()) { "spec directory '$path' does not exist" } }
-            inputConfig = InputConfig.Merge(
-                directoryPath = path,
-                mergeFileName = mergeFileName,
-                baseConfig = InputConfig.Merge.BaseConfig.Data(
-                    infoTitle = mergedFileInfoTitle,
-                    infoDescription = mergedFileInfoDescription,
-                    infoVersion = mergedFileInfoVersion,
-                    additional = mergedFileAdditional,
-                ),
+            input(
+                InputConfig.Merge(
+                    directoryPath = path,
+                    mergeFileName = mergeFileName,
+                    baseConfig = InputConfig.Merge.BaseConfig.Data(
+                        infoTitle = mergedFileInfoTitle,
+                        infoDescription = mergedFileInfoDescription,
+                        infoVersion = mergedFileInfoVersion,
+                        additional = mergedFileAdditional,
+                    ),
+                )
             )
         }
 
@@ -125,12 +144,14 @@ public open class SpecsConfigBuilder {
             mergeFileName: String = "merged",
         ): SpecConfingBuilder = apply {
             val path = Path(path).also { check(it.isDirectory()) { "spec directory '$path' does not exist" } }
-            inputConfig = InputConfig.Merge(
-                directoryPath = path,
-                mergeFileName = mergeFileName,
-                baseConfig = InputConfig.Merge.BaseConfig.File(
-                    path = Path(baseSpec),
-                ),
+            input(
+                InputConfig.Merge(
+                    directoryPath = path,
+                    mergeFileName = mergeFileName,
+                    baseConfig = InputConfig.Merge.BaseConfig.File(
+                        path = Path(baseSpec),
+                    ),
+                )
             )
         }
 
@@ -168,8 +189,10 @@ public open class SpecsConfigBuilder {
         internal fun build(parentValidator: () -> ValidatorConfig?): SpecConfig {
             val modelConfig = generatorConfigs[GeneratorConfig.Model::class] as? GeneratorConfig.Model
                 ?: error("model config is required")
+            val (specName, parseSpec) = input ?: error("input spec is required")
             return SpecConfig(
-                inputConfig = inputConfig ?: error("input spec is required"),
+                specName = specName,
+                parseSpec = parseSpec,
                 generatorConfigs = generatorConfigs.values.toList(),
                 resolveValidatorConfig = { ValidatorConfig.resolve(own = validatorConfig, parent = parentValidator()) },
                 modelConfig = modelConfig,
@@ -566,4 +589,9 @@ public open class SpecsConfigBuilder {
             )
         }
     }
+}
+
+private fun InputConfig.specPath() = when (this) {
+    is InputConfig.File -> path
+    is InputConfig.Merge -> buildMergedSpec()
 }

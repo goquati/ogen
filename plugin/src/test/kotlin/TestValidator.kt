@@ -1,7 +1,7 @@
 import de.quati.ogen.plugin.NameConvention
 import de.quati.ogen.plugin.Severity
 import de.quati.ogen.plugin.intern.tasks.Validator
-import org.gradle.api.GradleException
+import de.quati.ogen.plugin.intern.OgenException
 import org.slf4j.event.Level
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -18,7 +18,7 @@ class TestValidator {
     // The helpers build the expected messages from the same config, so this pins the spec's file name itself.
     @Test
     fun testMessagesNameTheSpecFile() {
-        val e = assertFailsWith<GradleException> { validate("invalid-yaml") }
+        val e = assertFailsWith<OgenException> { validate("invalid-yaml") }
         assertTrue(e.message!!.endsWith("/invalid-yaml.yaml' failed."), e.message)
     }
 
@@ -41,7 +41,7 @@ class TestValidator {
     @Test
     fun testNamingConventionsAreWarningsByDefault() {
         val logger = CapturingLogger()
-        val e = assertFailsWith<GradleException> {
+        val e = assertFailsWith<OgenException> {
             Validator(logger).validate(validatorConfigs("validator-several-errors") { naming { schema = NameConvention.CamelCase } })
         }
         assertEquals(errorsMessage("validator-several-errors", 3), e.message)
@@ -52,7 +52,7 @@ class TestValidator {
     @Test
     fun testErrorsAndWarningsAreLogged() {
         val logger = CapturingLogger()
-        val e = assertFailsWith<GradleException> {
+        val e = assertFailsWith<OgenException> {
             Validator(logger).validate(validatorConfigs("validator-several-errors"))
         }
         assertEquals(errorsMessage("validator-several-errors", 3), e.message)

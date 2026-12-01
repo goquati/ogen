@@ -5,7 +5,7 @@ import de.quati.ogen.plugin.ValidatorRule
 import de.quati.ogen.plugin.SpecsConfigBuilder
 import de.quati.ogen.plugin.intern.model.config.ValidatorConfig
 import de.quati.ogen.plugin.intern.tasks.Validator
-import org.gradle.api.GradleException
+import de.quati.ogen.plugin.intern.OgenException
 import org.slf4j.helpers.NOPLogger
 import kotlin.io.path.createTempFile
 import kotlin.io.path.deleteIfExists
@@ -267,7 +267,7 @@ class TestValidatorSettings {
                 }
             }.build()
             val logger = CapturingLogger()
-            val e = assertFailsWith<GradleException> { Validator(logger).validate(configs) }
+            val e = assertFailsWith<OgenException> { Validator(logger).validate(configs) }
             assertTrue(e.message!!.endsWith("failed."), e.message)
             assertTrue(logger.entries.any { "cannot resolve" in it.second }, logger.entries.toString())
             assertTrue(logger.entries.none { "is not used by any operation" in it.second }, logger.entries.toString())

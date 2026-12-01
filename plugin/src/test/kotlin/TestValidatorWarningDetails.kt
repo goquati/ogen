@@ -2,7 +2,7 @@ import de.quati.ogen.plugin.RuleSet
 import de.quati.ogen.plugin.Severity
 import de.quati.ogen.plugin.ValidatorRule
 import de.quati.ogen.plugin.intern.tasks.Validator
-import org.gradle.api.GradleException
+import de.quati.ogen.plugin.intern.OgenException
 import org.slf4j.event.Level
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -14,7 +14,7 @@ class TestValidatorWarningDetails {
     // validator-warnings has invalid types on purpose; they fail validation, after every warning is logged.
     private fun warnings(spec: String, rules: Map<ValidatorRule, Severity> = RuleSet.Default): List<String> {
         val logger = CapturingLogger()
-        val e = assertFailsWith<GradleException> {
+        val e = assertFailsWith<OgenException> {
             Validator(logger = logger).validate(configs = validatorConfigs(spec) { rules(rules) })
         }
         assertEquals(errorsMessage(spec, 2), e.message)

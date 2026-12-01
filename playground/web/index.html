@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ogen Playground</title>
+<link rel="stylesheet" href="vendor/codemirror/codemirror.min.css">
+<link rel="stylesheet" href="vendor/codemirror/theme/material-darker.min.css">
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8; --panel: #f7f7f9; --hover: #ececf1;
+    --accent: #7f52ff; --accent-fg: #ffffff; --warn: #9a6700; --err: #cf222e; --ok: #1a7f37;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --tok-kw: #770088; --tok-fn: #0055aa; --tok-str: #aa1111; --tok-num: #116644; --tok-prop: #1d1d1f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1d; --fg: #ececf1; --muted: #9a9aa2; --line: #2f2f35; --panel: #212125; --hover: #2c2c32;
+      --accent: #a58bff; --accent-fg: #16161a; --warn: #e3b341; --err: #ff7b72; --ok: #56d364;
+      --tok-kw: #c792ea; --tok-fn: #82aaff; --tok-str: #c3e88d; --tok-num: #f78c6c; --tok-prop: #eeffff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--fg);
+         display: flex; flex-direction: column; }
+
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 650; }
+  header h1 span { color: var(--accent); }
+  button { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 6px; padding: 6px 14px;
+           font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.secondary { background: none; color: var(--muted); border: 1px solid var(--line); font-weight: 500; }
+  button.secondary:hover { color: var(--fg); border-color: var(--muted); }
+  kbd { font: 11px var(--mono); opacity: .75; margin-left: 6px; }
+  label.auto { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; user-select: none; }
+  .status { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .status.error { color: var(--err); }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .pane + .pane { border-left: 1px solid var(--line); }
+  .pane-title { display: flex; align-items: center; gap: 8px; padding: 6px 16px; font-size: 12px; color: var(--muted);
+                border-bottom: 1px solid var(--line); background: var(--panel); text-transform: uppercase; letter-spacing: .04em; }
+  .editor { flex: 1; min-height: 0; position: relative; }
+  .editor .CodeMirror { position: absolute; inset: 0; height: auto; font: 13px/1.55 var(--mono); background: var(--bg); color: var(--fg); }
+  .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--line); }
+  .CodeMirror-linenumber { color: var(--muted); opacity: .7; }
+  .cm-s-default .CodeMirror-activeline-background { background: var(--panel); }
+  .cm-s-material-darker.CodeMirror, .cm-s-material-darker .CodeMirror-gutters { background: var(--bg); }
+  .cm-s-material-darker .CodeMirror-activeline-background { background: var(--panel); }
+
+  .output { flex: 1; min-height: 0; display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+  .files { overflow: auto; border-right: 1px solid var(--line); padding: 6px 0; background: var(--panel); }
+  .files .dir { padding: 8px 12px 2px; font-size: 11px; color: var(--muted); font-family: var(--mono); word-break: break-all; }
+  .files button { display: block; width: 100%; text-align: left; background: none; color: var(--fg); font: 12.5px var(--mono);
+                  font-weight: 400; padding: 3px 12px 3px 20px; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .files button:hover { background: var(--hover); }
+  .files button.active { background: var(--accent); color: var(--accent-fg); }
+  .files .empty { padding: 12px; color: var(--muted); font-size: 13px; }
+
+  .messages { border-top: 1px solid var(--line); max-height: 32%; display: flex; flex-direction: column; min-height: 0; }
+  .messages summary { padding: 6px 16px; font-size: 12px; color: var(--muted); cursor: pointer; background: var(--panel);
+                      text-transform: uppercase; letter-spacing: .04em; list-style: none; display: flex; gap: 12px; }
+  .messages summary::-webkit-details-marker { display: none; }
+  .messages summary::before { content: "▸"; }
+  .messages[open] summary::before { content: "▾"; }
+  .count { text-transform: none; letter-spacing: 0; }
+  .count.err { color: var(--err); } .count.warn { color: var(--warn); } .count.ok { color: var(--ok); }
+  .messages ul { margin: 0; padding: 4px 16px 8px; list-style: none; overflow: auto; font: 12.5px/1.5 var(--mono); }
+  .messages li { padding: 2px 0 2px 18px; position: relative; }
+  .messages li::before { position: absolute; left: 0; }
+  .messages li.WARN { color: var(--warn); } .messages li.WARN::before { content: "⚠"; }
+  .messages li.ERROR, .messages li.FATAL { color: var(--err); } .messages li.ERROR::before, .messages li.FATAL::before { content: "✕"; }
+
+  .left { display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+  .left > *, .dsl-panel, .dsl { min-width: 0; }
+  .dsl-panel { border-top: 1px solid var(--line); display: flex; flex-direction: column; max-height: 50vh; min-height: 0; }
+  .dsl-panel summary { list-style: none; cursor: pointer; }
+  .dsl-panel summary::-webkit-details-marker { display: none; }
+  .dsl-panel summary::before { content: "▾"; margin-right: 2px; }
+  .dsl-panel:not([open]) summary::before { content: "▸"; }
+  .dsl-panel .pane-title button { margin-left: auto; padding: 2px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .dsl { margin: 0; padding: 10px 16px 12px 8px; overflow: auto; max-height: calc(50vh - 34px); font: 13px/1.6 var(--mono); white-space: pre; }
+  .dsl .line { display: flex; align-items: center; min-height: 1.6em; }
+  .dsl .gutter { width: 22px; flex: none; display: flex; justify-content: center; }
+  .dsl .gutter input { margin: 0; cursor: pointer; accent-color: var(--accent); }
+  .dsl .line.off .code { opacity: .38; }
+  .dsl .line.off .code > :not(.indent):not(.tok-com) { text-decoration: line-through; text-decoration-color: var(--muted); }
+  .dsl .line.context .code { opacity: .6; }
+  .tok-kw { color: var(--tok-kw); } .tok-fn { color: var(--tok-fn); } .tok-str { color: var(--tok-str); }
+  .tok-num { color: var(--tok-num); } .tok-com { color: var(--muted); font-style: italic; } .tok-prop { color: var(--tok-prop); }
+  .dsl .ctl { font: inherit; background: transparent; border: 0; padding: 0; margin: 0; border-radius: 2px;
+              cursor: pointer; border-bottom: 1px dashed currentColor; line-height: inherit; }
+  .dsl .ctl.tok-kw { color: var(--tok-kw); } .dsl .ctl.tok-str { color: var(--tok-str); } .dsl .ctl.tok-prop { color: var(--tok-prop); }
+  .dsl .ctl:hover, .dsl .ctl:focus { background: var(--hover); outline: none; }
+  .dsl input.ctl { cursor: text; min-width: 2ch; }
+  .dsl button.ctl { font-weight: inherit; }
+  .dsl .remove { background: none; border: 0; padding: 0; width: 16px; color: var(--muted); font: 15px/1 system-ui;
+                 opacity: 0; cursor: pointer; }
+  .dsl .line:hover .remove, .dsl .remove:focus { opacity: 1; }
+  .dsl .remove:hover { color: var(--err); }
+  .dsl .add { background: none; color: var(--muted); border: 1px dashed var(--line); border-radius: 4px; padding: 0 6px;
+              font: 12px/1.35 var(--mono); cursor: pointer; opacity: .55; }
+  .dsl .add:hover, .dsl .add:focus { opacity: 1; color: var(--accent); border-color: var(--accent); }
+  .dsl .add:disabled { display: none; }
+  .add-menu { position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 200px; padding: 4px;
+              background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); }
+  .add-menu { max-height: min(60vh, 420px); overflow: auto; }
+  .add-menu .hint { float: right; margin-left: 16px; color: var(--muted); font-size: 11.5px; }
+  .add-menu button { background: none; color: var(--fg); text-align: left; font: 12.5px var(--mono); font-weight: 400;
+                     padding: 5px 10px; border-radius: 5px; }
+  .add-menu button:hover, .add-menu button:focus { background: var(--hover); outline: none; }
+  .copied { color: var(--ok); font-size: 12px; text-transform: none; letter-spacing: 0; }
+
+  footer { padding: 4px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); display: flex; gap: 16px; }
+  footer a { color: inherit; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; }
+    .pane + .pane { border-left: 0; border-top: 1px solid var(--line); }
+    .output { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .files { max-height: 140px; border-right: 0; border-bottom: 1px solid var(--line); }
+    body { height: auto; min-height: 100%; }
+    .editor { min-height: 40vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>ogen <span>Playground</span></h1>
+  <button id="run" disabled>Generate<kbd id="shortcut">⌘↵</kbd></button>
+  <label class="auto"><input type="checkbox" id="auto" checked> Generate while typing</label>
+  <button id="reset" class="secondary" title="Back to the example spec and the default options">Reset</button>
+  <span class="status" id="status">Loading…</span>
+</header>
+<main>
+  <section class="pane left">
+   <div class="pane">
+    <div class="pane-title">OpenAPI spec (YAML or JSON)</div>
+    <div class="editor"><textarea id="spec" autocomplete="off">openapi: 3.1.0
+info: { title: Users, version: 1.0.0 }
+paths:
+  /users/{userId}:
+    get:
+      tags: [users]
+      operationId: getUser
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+components:
+  schemas:
+    User:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: "#/components/schemas/Role" }
+    Role:
+      type: string
+      enum: [admin, member, guest]
+</textarea></div>
+   </div>
+    <details class="dsl-panel" open>
+      <summary class="pane-title">Generator options · build.gradle.kts <span class="copied" id="copied"></span><button id="copy">Copy</button></summary>
+      <div class="dsl" id="dsl" aria-label="Generator options"></div>
+    </details>
+  </section>
+  <section class="pane">
+    <div class="pane-title"><span id="file-title">Generated Kotlin</span></div>
+    <div class="output">
+      <nav class="files" id="files" aria-label="Generated files"></nav>
+      <div class="editor"><textarea id="code"></textarea></div>
+    </div>
+    <details class="messages" id="messages" open>
+      <summary>Validator <span class="count" id="counts"></span></summary>
+      <ul id="message-list"></ul>
+    </details>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/goquati/ogen">ogen @OGEN_VERSION@</a>
+  <span>Runs entirely in your browser: the spec never leaves this page.</span>
+  <span>Click values in build.gradle.kts to change them, + adds settings</span>
+</footer>
+
+<script src="vendor/codemirror/codemirror.min.js"></script>
+<script src="vendor/codemirror/mode/yaml.min.js"></script>
+<script src="vendor/codemirror/mode/clike.min.js"></script>
+<script src="vendor/codemirror/addon/matchbrackets.min.js"></script>
+<script src="vendor/codemirror/addon/active-line.min.js"></script>
+<script src="playground.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+  const theme = () => dark.matches ? "material-darker" : "default";
+
+  const specEditor = CodeMirror.fromTextArea($("spec"), {
+    mode: "yaml", theme: theme(), lineNumbers: true, indentUnit: 2, tabSize: 2, styleActiveLine: true,
+    extraKeys: { Tab: cm => cm.execCommand("insertSoftTab") },
+  });
+  const codeView = CodeMirror.fromTextArea($("code"), {
+    mode: "text/x-kotlin", theme: theme(), lineNumbers: true, readOnly: true, matchBrackets: true,
+  });
+  dark.addEventListener("change", () => [specEditor, codeView].forEach(cm => cm.setOption("theme", theme())));
+
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+  $("shortcut").textContent = isMac ? "⌘↵" : "Ctrl+↵";
+
+  let files = {};
+  let selected = null;
+
+  // ---- Generator options, shown and edited as the ogen {} DSL of build.gradle.kts ----
+  // Optional settings are absent until added with "+" in their block, and removed again with "×".
+  const DEFAULT_OPTIONS = {
+    multiplatform: false,
+    utilPackageName: "com.example.gen.util",
+    packageName: "com.example.gen",
+    beanValidation: false,
+    validator: { enabled: true, ruleSet: "Default" },
+    model: { postfix: "Dto", typeMappings: [], schemaMappings: [] },
+    clientKtor: { enabled: true, postfix: "Api" },
+    serverSpringV4: { enabled: true, postfix: "Api", addOperationContext: false, apiResponse: false },
+  };
+  const STORAGE_KEY = "ogen-playground-options";
+  let options = structuredClone(DEFAULT_OPTIONS);
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved) options = Object.assign(structuredClone(DEFAULT_OPTIONS), saved,
+      ...["validator", "model", "clientKtor", "serverSpringV4"].map(k => ({ [k]: { ...DEFAULT_OPTIONS[k], ...saved[k] } })));
+  } catch (_) {}
+  // naming conventions were plain names before they had options
+  for (const naming of [options.validator.naming, options.validator.naming?.parameter])
+    for (const [k, v] of Object.entries(naming ?? {})) if (typeof v === "string") naming[k] = { name: v };
+
+  const get = path => path.split(".").reduce((o, k) => o?.[k], options);
+  function changed() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(options)); } catch (_) {}
+    renderDsl();
+    run();
+  }
+  const set = (path, value) => {
+    const keys = path.split(".");
+    keys.slice(0, -1).reduce((o, k) => o[k] ??= {}, options)[keys.at(-1)] = value;
+    changed();
+  };
+  const unset = path => {
+    const keys = path.split(".");
+    const parent = keys.slice(0, -1).reduce((o, k) => o[k], options);
+    if (Array.isArray(parent)) parent.splice(Number(keys.at(-1)), 1); else delete parent[keys.at(-1)];
+    changed();
+  };
+
+  const CONVENTIONS = ["CamelCase", "PascalCase", "KebabCase", "RegexFormat", "Any"];
+  const SEVERITIES = ["Off", "Warning", "Error"];
+  // The validator's rules in the order of ValidatorRule, with their default severity.
+  const RULES = [["versionRequirements", "Error"], ["brokenPathTemplates", "Error"], ["queryOrFragmentInPaths", "Error"],
+    ["pathParameters", "Error"], ["identicalPaths", "Error"], ["undefinedSecuritySchemes", "Error"], ["enumValues", "Error"],
+    ["invalidDefaults", "Error"], ["invalidTypes", "Error"], ["contradictoryConstraints", "Error"],
+    ["undefinedRequiredProperties", "Error"], ["compositionTypes", "Error"], ["trailingSlashes", "Warning"],
+    ["missingSuccessResponses", "Warning"], ["undeclaredTags", "Warning"], ["invalidPatterns", "Warning"],
+    ["ambiguousPaths", "Warning"], ["redundantBounds", "Warning"], ["keywordsForOtherTypes", "Warning"],
+    ["nullableWithoutType", "Warning"], ["unusedSchemas", "Warning"], ["sameKotlinNames", "Warning"],
+    ["invalidExamples", "Warning"], ["deprecatedKeywords", "Warning"], ["ignoredNextToRef", "Warning"],
+    ["exclusiveFlagWithoutBound", "Warning"], ["unsupportedOperations", "Warning"], ["oneOfWithProperties", "Warning"],
+    ["getWithBody", "Warning"], ["headerUnderscores", "Warning"], ["namingConventions", "Warning"],
+    ["operationIdRequired", "Off"]];
+  const NAMING_DEFAULTS = { schema: "PascalCase", property: "CamelCase", tag: "CamelCase", operationId: "CamelCase",
+    pathSegment: "KebabCase", pathExtension: "KebabCase", enumValue: "Any" };
+  const PARAMETER_DEFAULTS = { path: "CamelCase", query: "CamelCase", header: "Any", cookie: "Any" };
+
+  /** A schema of the current spec for a new schemaMapping: the first generated model, else "User". */
+  function someSchema() {
+    const postfix = options.model.postfix;
+    const model = Object.keys(files).map(f => f.split("/").pop().replace(/\.kt$/, ""))
+      .find(n => n.endsWith(postfix) && n !== postfix);
+    return model ? model.slice(0, model.length - postfix.length) : "User";
+  }
+
+  // Parts of a line: tokens and controls. A line is {indent, parts, block?, context?, remove?, add?, blank?}.
+  const t = (cls, text) => ({ cls, text });
+  const bool = path => ({ bool: path });
+  const str = path => ({ str: path });
+  const choice = (path, values, show, onSet) => ({ choice: path, values, show, onSet });
+  const addInline = items => ({ addItems: items });  // a "+" inside a line; not part of the code
+  const ui = text => ({ cls: "", text, ui: true });   // text only on the page, e.g. the space before a "+"
+  const ws = text => t("", text);
+  const com = text => t("tok-com", "  // " + text);
+  const q = path => [ws('"'), str(path), ws('"')];
+
+  function dslLines() {
+    const o = options;
+    const L = [];
+    let scope = null;  // the block (validator, clientKtor, …) the lines being added belong to
+    const line = (indent, parts, extra = {}) => L.push({ indent, parts, ...(scope ? { block: scope } : {}), ...extra });
+    const addLine = (indent, items, extra = {}) => {
+      const available = items.filter(i => i.when !== false);
+      if (available.length) L.push({ indent, parts: [], add: available, ...(scope ? { block: scope } : {}), ...extra });
+    };
+    const prop = (indent, name, path, extra) => line(indent, [t("tok-prop", name), ws(" = "), ...q(path)], extra);
+    const naming = o.validator.naming;
+
+    if (o.validator.enabled) line(0, [t("tok-kw", "import"), ws(" de.quati.ogen.plugin.RuleSet")]);
+    // imports only for what is in the copied code: not for a disabled validator's settings
+    if (naming && o.validator.enabled) line(0, [t("tok-kw", "import"), ws(" de.quati.ogen.plugin.NameConvention")]);
+    const severities = o.validator.severities ?? {};
+    const overridden = RULES.map(([r]) => r).filter(r => severities[r] !== undefined);
+    if (overridden.length && o.validator.enabled) line(0, [t("tok-kw", "import"), ws(" de.quati.ogen.plugin.Severity")]);
+    line(0, [], { blank: true });
+    line(0, [t("tok-fn", "plugins"), ws(" { "), t("tok-fn", "kotlin"), ws("("),
+      choice("multiplatform", [false, true], v => `"${v ? "multiplatform" : "jvm"}"`), ws(") }"),
+      com("generated code: JVM or KMP common code")], { context: true });
+    line(0, [], { blank: true, context: true });
+    line(0, [t("tok-fn", "ogen"), ws(" {")]);
+    line(1, [t("tok-fn", "utilPackageName"), ws("("), ...q("utilPackageName"), ws(")")]);
+    line(1, [t("tok-fn", "add"), ws("("), t("tok-prop", "packageName"), ws(" = "), ...q("packageName"), ws(") {")]);
+    line(2, [t("tok-fn", "specFile"), ws("("), t("tok-str", '"$projectDir/specs/api.yaml"'), ws(")"), com("the spec on the left")]);
+    line(2, [t("tok-prop", "beanValidation"), ws(" = "), bool("beanValidation"),
+      ...(o.beanValidation ? [com("needs jakarta.validation-api")] : [])]);
+    if (o.operationIdGenerator !== undefined)
+      line(2, [t("tok-fn", "operationIdGenerator"), ws(" { "), ...q("operationIdGenerator"), ws(" }"),
+        com("for operations without operationId")], { remove: "operationIdGenerator" });
+
+    // validator
+    // With `enabled = false`, the validator's other settings are struck through and left out of the copy.
+    line(2, [t("tok-fn", "validator"), ws(" {")]);
+    line(3, [t("tok-prop", "enabled"), ws(" = "), bool("validator.enabled"),
+      ...(o.validator.enabled ? [] : [com("the spec isn't validated")])]);
+    scope = "validator";
+    const rulesHead = [t("tok-fn", "rules"), ws("("), choice("validator.ruleSet", ["Default", "Strict", "Lenient"], v => `RuleSet.${v}`), ws(")")];
+    const rulesCom = o.validator.ruleSet === "Default" ? []
+      : [com({ Strict: "any finding fails the build", Lenient: "only invalid specs fail" }[o.validator.ruleSet])];
+    const ruleItems = RULES.filter(([r]) => severities[r] === undefined).map(([r, d]) => ({ label: r, hint: d,
+      apply: () => set(`validator.severities.${r}`, d === "Off" ? "Warning" : "Off") }));
+    if (!overridden.length) {
+      line(3, [...rulesHead, ui(" "), addInline(ruleItems), ...rulesCom]);
+    } else {
+      line(3, [...rulesHead, ws(" {"), ...rulesCom]);
+      for (const r of overridden) {
+        const d = RULES.find(([n]) => n === r)[1];
+        line(4, [t("tok-prop", r), ws(" = "), choice(`validator.severities.${r}`, SEVERITIES, v => `Severity.${v}`),
+          ...(severities[r] === d ? [com("the default")] : [])], { remove: `validator.severities.${r}` });
+      }
+      addLine(4, ruleItems);
+      line(3, [ws("}")]);
+    }
+    if (naming) {
+      // `key = NameConvention.X`, with the convention's options as a block: `{ acronyms = …; except(…) }`
+      const convention = (indent, key, path) => {
+        const c = get(path);
+        const isCase = c.name === "CamelCase" || c.name === "PascalCase";
+        const head = [t("tok-prop", key), ws(" = "), choice(`${path}.name`, CONVENTIONS, v => `NameConvention.${v}`, next => {
+          c.name = next;
+          if (next !== "CamelCase" && next !== "PascalCase") delete c.acronyms;
+          if (next === "Any") delete c.except;
+          if (next === "RegexFormat") c.regex ??= "^[a-z][a-zA-Z0-9]*$";
+          changed();
+        })];
+        if (c.name === "RegexFormat") head.push(ws("("), ...q(`${path}.regex`), ws(")"));
+        const items = [
+          { label: "acronyms", when: isCase && c.acronyms === undefined, apply: () => set(`${path}.acronyms`, false) },
+          { label: "except(…)", when: c.name !== "Any" && c.except === undefined, apply: () => set(`${path}.except`, ["ID"]) },
+        ].filter(i => i.when !== false);
+        if (c.acronyms === undefined && c.except === undefined) {
+          line(indent, [...head, ...(items.length ? [ui(" "), addInline(items)] : [])], { remove: path });
+          return;
+        }
+        line(indent, [...head, ws(" {")], { remove: path });
+        if (c.acronyms !== undefined)
+          line(indent + 1, [t("tok-prop", "acronyms"), ws(" = "), bool(`${path}.acronyms`),
+            com(c.acronyms ? "UUID counts as one word" : "no acronyms: Uuid, not UUID")],
+            { remove: `${path}.acronyms` });
+        if (c.except !== undefined)
+          line(indent + 1, [t("tok-fn", "except"), ws("("),
+            ...c.except.flatMap((_, i) => [...(i ? [ws(", ")] : []), ...q(`${path}.except.${i}`)]),
+            ui(" "), addInline([{ label: "another name", apply: () => { c.except.push("Name"); changed(); } }]), ws(")"),
+            com("clear a name to remove it")], { remove: `${path}.except` });
+        addLine(indent + 1, items);
+        line(indent, [ws("}")]);
+      };
+      line(3, [t("tok-fn", "naming"), ws(" {")], { remove: "validator.naming" });
+      for (const key of Object.keys(NAMING_DEFAULTS).filter(k => naming[k])) convention(4, key, `validator.naming.${key}`);
+      if (naming.parameter) {
+        line(4, [t("tok-fn", "parameter"), ws(" {")], { remove: "validator.naming.parameter" });
+        for (const key of Object.keys(PARAMETER_DEFAULTS).filter(k => naming.parameter[k]))
+          convention(5, key, `validator.naming.parameter.${key}`);
+        addLine(5, Object.entries(PARAMETER_DEFAULTS).filter(([k]) => !naming.parameter[k])
+          .map(([k, v]) => ({ label: k, apply: () => set(`validator.naming.parameter.${k}`, { name: v }) })));
+        line(4, [ws("}")]);
+      }
+      addLine(4, [
+        ...Object.entries(NAMING_DEFAULTS).filter(([k]) => !naming[k])
+          .map(([k, v]) => ({ label: k, apply: () => set(`validator.naming.${k}`, { name: v }) })),
+        { label: "parameter { … }", when: !naming.parameter, apply: () => set("validator.naming.parameter", {}) },
+      ]);
+      line(3, [ws("}")]);
+    }
+    addLine(3, [{ label: "naming { … }", when: !naming, apply: () => set("validator.naming", {}) }]);
+    scope = null;
+    line(2, [ws("}")]);
+
+    // model
+    line(2, [t("tok-fn", "model"), ws(" {")]);
+    if (o.model.packageName !== undefined) prop(3, "packageName", "model.packageName", { remove: "model.packageName" });
+    if (o.model.skipGeneration !== undefined)
+      line(3, [t("tok-prop", "skipGeneration"), ws(" = "), bool("model.skipGeneration"),
+        ...(o.model.skipGeneration ? [com("models come from another module")] : [])], { remove: "model.skipGeneration" });
+    prop(3, "postfix", "model.postfix");
+    const mapping = (fn, key, nameArg) => o.model[key].forEach((m, i) => {
+      const path = `model.${key}.${i}`;
+      line(3, [t("tok-fn", fn), ws("(")], { remove: path });
+      line(4, [t("tok-prop", nameArg), ws(" = "), ...q(`${path}.${nameArg}`), ws(",")]);
+      line(4, [t("tok-prop", "clazz"), ws(" = "), ...q(`${path}.clazz`), ws(",")]);
+      if (m.serializerObject !== undefined)
+        line(4, [t("tok-prop", "serializerObject"), ws(" = "), ...q(`${path}.serializerObject`), ws(",")], { remove: `${path}.serializerObject` });
+      else addLine(4, [{ label: "serializerObject", apply: () => set(`${path}.serializerObject`, "com.example.serializers.Serializer") }]);
+      line(3, [ws(")")]);
+    });
+    mapping("typeMapping", "typeMappings", "type");
+    mapping("schemaMapping", "schemaMappings", "schema");
+    addLine(3, [
+      { label: "packageName", when: o.model.packageName === undefined, apply: () => set("model.packageName", `${o.packageName}.model`) },
+      { label: "skipGeneration", when: o.model.skipGeneration === undefined, apply: () => set("model.skipGeneration", true) },
+      { label: "typeMapping(…)", apply: () => { o.model.typeMappings.push({ type: "string+date-time", clazz: "java.time.OffsetDateTime",
+          serializerObject: "com.example.serializers.OffsetDateTimeSerializer" }); changed(); } },
+      { label: "schemaMapping(…)", apply: () => { const name = someSchema();
+          o.model.schemaMappings.push({ schema: name, clazz: `com.example.${name}` }); changed(); } },
+    ]);
+    line(2, [ws("}")]);
+
+    // generators
+    for (const [block, extras] of [["clientKtor", []], ["serverSpringV4", ["addOperationContext", "apiResponse"]]]) {
+      const b = o[block];
+      const inBlock = { block };
+      line(2, [t("tok-fn", block), ws(" {"), ...(jvmOnlyBlocked(block) ? [com("JVM only: generate the server in a JVM module")] : [])],
+        { block, first: true });
+      if (b.packageName !== undefined) prop(3, "packageName", `${block}.packageName`, { ...inBlock, remove: `${block}.packageName` });
+      prop(3, "postfix", `${block}.postfix`, inBlock);
+      for (const key of extras)
+        line(3, [t("tok-prop", key), ws(" = "), bool(`${block}.${key}`),
+          ...(key === "apiResponse" && b.apiResponse ? [com("needs de.quati.ogen:server-spring")] : [])], inBlock);
+      if (block === "serverSpringV4" && b.contextIfAnySecurity !== undefined)
+        line(3, [t("tok-fn", "contextIfAnySecurity"), ws("("), ...q(`${block}.contextIfAnySecurity`), ws(")"),
+          com("parameter of operations with security")], { ...inBlock, remove: `${block}.contextIfAnySecurity` });
+      addLine(3, [
+        { label: "packageName", when: b.packageName === undefined,
+          apply: () => set(`${block}.packageName`, `${o.packageName}.${block === "clientKtor" ? "client" : "server"}`) },
+        { label: "contextIfAnySecurity(…)", when: block === "serverSpringV4" && b.contextIfAnySecurity === undefined,
+          apply: () => set(`${block}.contextIfAnySecurity`, "com.example.AuthContext") },
+      ], inBlock);
+      line(2, [ws("}")], inBlock);
+    }
+    addLine(2, [{ label: "operationIdGenerator { … }", when: o.operationIdGenerator === undefined,
+      apply: () => set("operationIdGenerator", "${it.method.name.lowercase()} ${it.path}") }]);
+    line(1, [ws("}")]);
+    line(0, [ws("}")]);
+    return L;
+  }
+
+  const INDENT = "    ";
+  function partText(p) {
+    if (p.bool) return String(get(p.bool));
+    if (p.str) return get(p.str);
+    if (p.choice) return p.show(get(p.choice));
+    return p.text;
+  }
+
+  /** The Spring server is JVM code: not in a multiplatform project, where ogen generates into commonMain (#165). */
+  const jvmOnlyBlocked = block => block === "serverSpringV4" && options.multiplatform;
+  /** Whether a block is generated: its checkbox, unless it can't be generated at all. */
+  const enabled = block => options[block].enabled && !jvmOnlyBlocked(block);
+  const isOff = l => l.block && !enabled(l.block);
+
+  /** The ogen {} block as Kotlin, without the disabled generators, the "+" lines and the plugins context line. */
+  function dslText() {
+    return dslLines()
+      .filter(l => !l.context && !l.add && !isOff(l))
+      .filter((l, i, all) => !(l.blank && all[i + 1]?.blank))
+      .map(l => INDENT.repeat(l.indent) + l.parts.filter(p => p.cls !== "tok-com" && !p.ui && !p.addItems).map(partText).join("")
+      ).join("\n").replace(/^\n+/, "") + "\n";
+  }
+
+  function closeMenu() { document.querySelector(".add-menu")?.remove(); }
+  document.addEventListener("click", e => { if (!e.target.closest(".add-menu, .add")) closeMenu(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+
+  function openMenu(button, items) {
+    closeMenu();
+    const menu = Object.assign(document.createElement("div"), { className: "add-menu" });
+    menu.append(...items.map(item => {
+      const b = Object.assign(document.createElement("button"), { textContent: item.label });
+      if (item.hint) b.append(Object.assign(document.createElement("span"), { className: "hint", textContent: item.hint }));
+      b.onclick = () => { closeMenu(); item.apply(); };
+      return b;
+    }));
+    document.body.append(menu);
+    const r = button.getBoundingClientRect();
+    menu.style.left = `${r.left}px`;
+    const below = r.bottom + 4;
+    menu.style.top = below + menu.offsetHeight > innerHeight ? `${Math.max(4, r.top - menu.offsetHeight - 4)}px` : `${below}px`;
+    menu.querySelector("button")?.focus();
+  }
+
+  function renderDsl() {
+    const el = $("dsl");
+    // keep the input being edited focused, with its cursor where it was
+    const active = document.activeElement;
+    const focused = active?.dataset?.path;
+    const selection = focused ? [active.selectionStart, active.selectionEnd] : null;
+    // no "+" in a disabled block, no blank line at the top (when there are no imports)
+    const lines = dslLines().filter(l => !(l.add && isOff(l))).filter((l, i) => !(i === 0 && l.blank));
+    el.replaceChildren(...lines.map(l => {
+      const row = document.createElement("div");
+      row.className = "line" + (isOff(l) ? " off" : "") + (l.context ? " context" : "") + (l.add ? " add-line" : "");
+      const gutter = document.createElement("span");
+      gutter.className = "gutter";
+      if (l.first) {
+        const blocked = jvmOnlyBlocked(l.block);
+        const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: enabled(l.block),
+          disabled: blocked, title: blocked ? "Spring is JVM-only: not in a multiplatform project" : `Generate ${l.block}` });
+        box.onchange = () => set(`${l.block}.enabled`, box.checked);
+        gutter.append(box);
+      } else if (l.remove && !isOff(l)) {
+        const x = Object.assign(document.createElement("button"), { className: "remove", textContent: "×", title: "Remove" });
+        x.onclick = () => unset(l.remove);
+        gutter.append(x);
+      }
+      const code = document.createElement("span");
+      code.className = "code";
+      code.append(Object.assign(document.createElement("span"), { className: "indent", textContent: INDENT.repeat(l.indent) }));
+      if (l.add) {
+        const b = Object.assign(document.createElement("button"), { className: "add", textContent: "+",
+          title: "Add: " + l.add.map(i => i.label).join(", "), disabled: isOff(l) });
+        b.onclick = e => { e.stopPropagation(); document.querySelector(".add-menu") ? closeMenu() : openMenu(b, l.add); };
+        code.append(b);
+      }
+      for (const p of l.parts) {
+        if (p.bool) {
+          const b = Object.assign(document.createElement("button"), { className: "ctl tok-kw", textContent: partText(p), title: "Click to toggle" });
+          b.onclick = () => set(p.bool, !get(p.bool));
+          code.append(b);
+        } else if (p.choice) {
+          const b = Object.assign(document.createElement("button"), { className: "ctl " + (p.values[0] === false ? "tok-str" : "tok-prop"),
+            textContent: partText(p), title: "Click to change" });
+          b.onclick = () => {
+            const next = p.values[(p.values.indexOf(get(p.choice)) + 1) % p.values.length];
+            p.onSet ? p.onSet(next) : set(p.choice, next);
+          };
+          code.append(b);
+        } else if (p.addItems) {
+          const b = Object.assign(document.createElement("button"), { className: "add", textContent: "+",
+            title: "Add: " + p.addItems.map(i => i.label).join(", "), disabled: isOff(l) });
+          b.onclick = e => { e.stopPropagation(); document.querySelector(".add-menu") ? closeMenu() : openMenu(b, p.addItems); };
+          code.append(b);
+        } else if (p.str) {
+          const input = Object.assign(document.createElement("input"), { className: "ctl tok-str", value: get(p.str), spellcheck: false });
+          input.dataset.path = p.str;
+          const fit = () => input.style.width = `${Math.max(1, input.value.length)}ch`;
+          fit();
+          // a cleared name of except(…) is removed
+          const apply = () => input.value === "" && /\.except\.\d+$/.test(p.str) ? unset(p.str) : set(p.str, input.value);
+          input.oninput = () => { fit(); clearTimeout(input.timer); input.timer = setTimeout(apply, 400); };
+          code.append(input);
+        } else {
+          code.append(Object.assign(document.createElement("span"), { className: p.cls, textContent: p.text }));
+        }
+      }
+      row.append(gutter, code);
+      return row;
+    }));
+    if (focused) {
+      const input = el.querySelector(`input[data-path="${focused}"]`);
+      if (input) {
+        input.focus();
+        const [start, end] = selection.map(i => Math.min(i ?? input.value.length, input.value.length));
+        input.setSelectionRange(start, end);
+      }
+    }
+  }
+
+  $("copy").onclick = async e => {
+    e.preventDefault(); // inside the summary: don't collapse the panel
+    const text = dslText();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (_) {
+      // e.g. a page opened from file:// in a browser that only allows the clipboard API on https
+      const area = Object.assign(document.createElement("textarea"), { value: text });
+      area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      try { ok = document.execCommand("copy"); } catch (_) {}
+      area.remove();
+    }
+    $("copied").textContent = ok ? "copied" : "copy failed";
+    setTimeout(() => $("copied").textContent = "", 1500);
+  };
+
+  function select(path) {
+    selected = path;
+    codeView.setValue(files[path] ?? "");
+    codeView.scrollTo(0, 0);
+    $("file-title").textContent = path ? path.split("/").pop() : "Generated Kotlin";
+    document.querySelectorAll(".files button").forEach(b => b.classList.toggle("active", b.dataset.path === path));
+  }
+
+  function renderFiles() {
+    const byDir = new Map();
+    for (const path of Object.keys(files)) {
+      const dir = path.slice(0, path.lastIndexOf("/"));
+      if (!byDir.has(dir)) byDir.set(dir, []);
+      byDir.get(dir).push(path);
+    }
+    const nodes = [];
+    for (const [dir, paths] of byDir) {
+      nodes.push(Object.assign(document.createElement("div"), { className: "dir", textContent: dir.replaceAll("/", ".") }));
+      for (const path of paths) {
+        const b = Object.assign(document.createElement("button"), { textContent: path.split("/").pop(), title: path });
+        b.dataset.path = path;
+        b.onclick = () => select(path);
+        nodes.push(b);
+      }
+    }
+    if (!nodes.length) nodes.push(Object.assign(document.createElement("div"), { className: "empty", textContent: "No files generated." }));
+    $("files").replaceChildren(...nodes);
+  }
+
+  function renderMessages(messages, error) {
+    const items = messages.map(m => Object.assign(document.createElement("li"), { className: m.level, textContent: m.text }));
+    if (error) items.unshift(Object.assign(document.createElement("li"), { className: "FATAL", textContent: error }));
+    $("message-list").replaceChildren(...items);
+    const errors = messages.filter(m => m.level === "ERROR").length + (error ? 1 : 0);
+    const warnings = messages.filter(m => m.level === "WARN").length;
+    $("counts").replaceChildren(
+      ...(errors ? [Object.assign(document.createElement("span"), { className: "count err", textContent: `${errors} error${errors > 1 ? "s" : ""}` })] : []),
+      ...(warnings ? [Object.assign(document.createElement("span"), { className: "count warn", textContent: ` ${warnings} warning${warnings > 1 ? "s" : ""}` })] : []),
+      ...(!errors && !warnings ? [Object.assign(document.createElement("span"), { className: "count ok",
+        textContent: options.validator.enabled ? "no issues" : "validator off" })] : []),
+    );
+  }
+
+  function run() {
+    $("status").textContent = "Generating…";
+    $("status").classList.remove("error");
+    setTimeout(() => {
+      const t = performance.now();
+      let result;
+      try {
+        const effective = { ...options, serverSpringV4: { ...options.serverSpringV4, enabled: enabled("serverSpringV4") } };
+        result = JSON.parse(generate(specEditor.getValue(), JSON.stringify(effective)));
+      } catch (e) {
+        result = { files: {}, messages: [], error: String(e) };
+      }
+      files = result.files;
+      renderFiles();
+      const paths = Object.keys(files);
+      select(paths.includes(selected) ? selected : paths[0] ?? null);
+      renderMessages(result.messages, result.error);
+      const ms = Math.round(performance.now() - t);
+      if (result.error) {
+        $("status").textContent = "Generation failed";
+        $("status").classList.add("error");
+      } else {
+        $("status").textContent = `${paths.length} files in ${ms} ms`;
+      }
+    }, 0);
+  }
+
+  let timer;
+  specEditor.on("change", () => {
+    if (!$("auto").checked) return;
+    clearTimeout(timer);
+    timer = setTimeout(run, 600);
+  });
+  specEditor.setOption("extraKeys", {
+    ...specEditor.getOption("extraKeys"),
+    "Cmd-Enter": run, "Ctrl-Enter": run,
+  });
+  $("run").onclick = run;
+  // The example spec as the page defines it; the textarea's value may be one the browser restored.
+  const DEFAULT_SPEC = $("spec").defaultValue;
+  $("reset").onclick = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+    options = structuredClone(DEFAULT_OPTIONS);
+    selected = null;
+    specEditor.setValue(DEFAULT_SPEC);
+    renderDsl();
+    run();
+  };
+  $("run").disabled = false;
+  renderDsl();
+  run();
+</script>
+</body>
+</html>

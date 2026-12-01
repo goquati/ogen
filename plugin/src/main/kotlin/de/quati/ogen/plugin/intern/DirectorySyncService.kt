@@ -4,36 +4,29 @@ import com.squareup.kotlinpoet.FileSpec
 import de.quati.kotlin.util.poet.PackageName
 import org.slf4j.Logger
 import java.nio.file.Path
-import kotlin.collections.forEach
-import kotlin.collections.minus
-import kotlin.collections.plus
-import kotlin.collections.plusAssign
-import kotlin.io.path.absolute
-import kotlin.io.path.createDirectories
-import kotlin.io.path.deleteExisting
-import kotlin.io.path.exists
-import kotlin.io.path.isRegularFile
-import kotlin.io.path.listDirectoryEntries
-import kotlin.io.path.readText
-import kotlin.io.path.relativeToOrNull
-import kotlin.io.path.writeText
-import kotlin.text.padStart
 
 internal class DirectorySyncService(
-    rootDir: Path,
+    private val sink: OutputSink,
     private val packageName: PackageName,
     private val logger: Logger,
 ) {
-    private val outDir = rootDir.resolve(packageName.parts.joinToString("/"))
-    private var filesCreated = mutableSetOf<Path>()
-    private var filesUpdated = mutableSetOf<Path>()
-    private var filesUnchanged = mutableSetOf<Path>()
-    private var filesDeleted = mutableSetOf<Path>()
+    constructor(rootDir: Path, packageName: PackageName, logger: Logger) :
+            this(sink = FileSystemOutputSink(rootDir), packageName = packageName, logger = logger)
 
-    fun sync(relativePath: String, content: String) = sync(
-        path = outDir.resolve(relativePath).absolute(),
-        content = content,
-    )
+    private val outDir = packageName.parts.joinToString("/")
+    private var filesCreated = mutableSetOf<String>()
+    private var filesUpdated = mutableSetOf<String>()
+    private var filesUnchanged = mutableSetOf<String>()
+    private var filesDeleted = mutableSetOf<String>()
+
+    fun sync(relativePath: String, content: String) {
+        checkFileName(relativePath)
+        when (sink.write(directory = outDir, fileName = relativePath, content = content)) {
+            FileSyncType.UNCHANGED -> filesUnchanged.add(relativePath)
+            FileSyncType.UPDATED -> filesUpdated.add(relativePath)
+            FileSyncType.CREATED -> filesCreated.add(relativePath)
+        }
+    }
 
     fun sync(
         relativePath: String,
@@ -55,14 +48,7 @@ internal class DirectorySyncService(
     }
 
     private fun cleanup() {
-        // A package that never got a file has no directory, and so no stale files.
-        val actualFiles = if (outDir.exists())
-            outDir.listDirectoryEntries().map { it.absolute() }.filter { it.isRegularFile() }.toSet()
-        else
-            emptySet()
-        val filesToDelete = actualFiles - (filesCreated + filesUpdated + filesUnchanged)
-        filesToDelete.forEach { it.deleteExisting() }
-        filesDeleted += filesToDelete
+        filesDeleted += sink.deleteAllExcept(directory = outDir, keep = filesCreated + filesUpdated + filesUnchanged)
 
         fun Set<*>.printSize() = size.toString().padStart(3)
         logger.info("package '$packageName' synced:")
@@ -73,50 +59,19 @@ internal class DirectorySyncService(
         logger.info("")
     }
 
-    private fun checkFilePath(path: Path) {
-        val inDirectory = null != path.absolute().relativeToOrNull(outDir.absolute())
-        if (!inDirectory) error("path '$path' is not in output directory '$outDir'")
-    }
-
-    private fun sync(path: Path, content: String) {
-        checkFilePath(path)
-        val type = DirectorySyncService.sync(path = path, content = content)
-        when (type) {
-            FileSyncType.UNCHANGED -> filesUnchanged.add(path)
-            FileSyncType.UPDATED -> filesUpdated.add(path)
-            FileSyncType.CREATED -> filesCreated.add(path)
-        }
+    /** Files are written directly into the package directory, never above or below it. */
+    private fun checkFileName(fileName: String) {
+        if (fileName.isEmpty() || '/' in fileName || '\\' in fileName || fileName == "." || fileName == "..")
+            error("path '$fileName' is not in output directory '$outDir'")
     }
 
     enum class FileSyncType {
         UNCHANGED, UPDATED, CREATED
     }
 
-    fun <T> use(block: (DirectorySyncService) -> T): T = try {
+    fun <T> use(block: (DirectorySyncService) -> T): T {
         val result = block(this)
         cleanup()
-        result
-    } finally {
-    }
-
-    companion object {
-        private fun sync(
-            path: Path,
-            content: String,
-        ): FileSyncType {
-            if (!path.isAbsolute) return sync(path = path.absolute(), content = content)
-            return if (path.exists()) {
-                if (path.readText() == content) {
-                    FileSyncType.UNCHANGED
-                } else {
-                    path.writeText(content)
-                    FileSyncType.UPDATED
-                }
-            } else {
-                path.parent.createDirectories()
-                path.writeText(content)
-                FileSyncType.CREATED
-            }
-        }
+        return result
     }
 }
