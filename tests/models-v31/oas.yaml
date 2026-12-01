@@ -262,6 +262,43 @@ components:
           description: Sample field unique to this variant.
           type: string
 
+    OneOfBareMapping:
+      description: Union whose discriminator mapping names the variants by schema name instead of by reference.
+      oneOf:
+        - $ref: '#/components/schemas/OneOfBareMapping1'
+        - $ref: '#/components/schemas/OneOfBareMapping2'
+      discriminator:
+        propertyName: objectType
+        mapping:
+          bare1: OneOfBareMapping1
+          bare2: OneOfBareMapping2
+    OneOfBareMapping1:
+      description: First variant of OneOfBareMapping, mapped to discriminator value "bare1".
+      type: object
+      required:
+        - objectType
+        - bar
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        bar:
+          description: Sample field unique to this variant.
+          type: string
+    OneOfBareMapping2:
+      description: Second variant of OneOfBareMapping, mapped to discriminator value "bare2".
+      type: object
+      required:
+        - objectType
+        - foo
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        foo:
+          description: Sample field unique to this variant.
+          type: string
+
     AllOfRef:
       description: Composition of two referenced object schemas.
       allOf:

@@ -37,7 +37,15 @@ internal fun MediaType.parse(
     )
 }
 
-/** The discriminator; null without `propertyName`, which makes the schema an untyped value. */
+/**
+ * The discriminator; null without `propertyName`, which makes the schema an untyped value. A mapping value is a
+ * reference if it contains '#' or '/' (as the loader reads it), and otherwise the name of a component schema.
+ */
 internal fun de.quati.ogen.plugin.intern.oas.model.Discriminator.parse(): Discriminator? = propertyName?.let {
-    Discriminator(propertyName = it, mapping = mapping?.mapValues { (_, ref) -> RefString.Schema.parse(ref) })
+    Discriminator(
+        propertyName = it,
+        mapping = mapping?.mapValues { (_, value) ->
+            RefString.Schema.parse(if ('#' in value || '/' in value) value else "#/components/schemas/$value")
+        },
+    )
 }

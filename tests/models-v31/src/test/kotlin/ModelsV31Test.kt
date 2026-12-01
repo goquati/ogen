@@ -52,6 +52,9 @@ import de.quati.ogen.oas.schemas.gen.model.OneOfDiscriminatorDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMapping1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMapping2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMappingDto
+import de.quati.ogen.oas.schemas.gen.model.OneOfBareMapping1Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfBareMapping2Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfBareMappingDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnly1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnly2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnlyDto
@@ -212,6 +215,13 @@ class ModelsV31Test {
         OneOfMapping2Dto(foo = "world".toOption()).test(expectedString = """{"foo":"world"}""") // TODO ok?
         (OneOfMapping1Dto(bar = "abc".toOption()) as OneOfMappingDto).test(expectedString = """{"objectType":"obj1","bar":"abc"}""")
         (OneOfMapping2Dto(foo = "def".toOption()) as OneOfMappingDto).test(expectedString = """{"objectType":"obj2","foo":"def"}""")
+    }
+
+    @Test
+    @OptIn(ExperimentalSerializationApi::class)
+    fun `test oneOf with discriminator mapping by schema name`() {
+        (OneOfBareMapping1Dto(bar = "abc") as OneOfBareMappingDto).test(expectedString = """{"objectType":"bare1","bar":"abc"}""")
+        (OneOfBareMapping2Dto(foo = "def") as OneOfBareMappingDto).test(expectedString = """{"objectType":"bare2","foo":"def"}""")
     }
 
     @Test
