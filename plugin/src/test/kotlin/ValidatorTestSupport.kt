@@ -4,7 +4,7 @@ import de.quati.ogen.plugin.SpecsConfigBuilder
 import de.quati.ogen.plugin.intern.model.config.SpecConfigs
 import de.quati.ogen.plugin.intern.tasks.Validator
 import de.quati.ogen.plugin.intern.validation.ValidatedSpec
-import org.gradle.api.GradleException
+import de.quati.ogen.plugin.intern.OgenException
 import org.slf4j.LoggerFactory
 import org.slf4j.Marker
 import org.slf4j.event.Level
@@ -54,7 +54,7 @@ internal fun parsedSpec(spec: String): ValidatedSpec {
 internal fun declaredTypesSpec(spec: String): ValidatedSpec = parsedSpec(spec)
 
 /** The spec as the validator's messages name it. */
-internal fun specName(spec: String) = "spec '${validatorConfigs(spec).specs.single().inputConfig}'"
+internal fun specName(spec: String) = "spec '${validatorConfigs(spec).specs.single().specName}'"
 
 internal fun failedMessage(spec: String) = "Validation of the ${specName(spec)} failed."
 
@@ -62,7 +62,7 @@ internal fun errorsMessage(spec: String, count: Int) = "Found $count errors in t
 
 /** Asserts that validation fails with [RuleSet.Strict], with at least [atLeast] errors. */
 internal fun assertStrictFails(spec: String, atLeast: Int = 1) {
-    val e = assertFailsWith<GradleException> { validate(spec) { rules(RuleSet.Strict) } }
+    val e = assertFailsWith<OgenException> { validate(spec) { rules(RuleSet.Strict) } }
     val count = Regex("Found (\\d+) errors in the .*\\.").matchEntire(e.message!!)?.groupValues?.get(1)?.toInt()
     assertTrue(count != null && count >= atLeast, e.message)
 }
@@ -77,7 +77,7 @@ internal fun assertValidationFails(
     message: String,
     validator: SpecsConfigBuilder.SpecConfingBuilder.ValidatorConfig.() -> Unit = {},
 ) {
-    val e = assertFailsWith<GradleException> { validate(spec, validator = validator) }
+    val e = assertFailsWith<OgenException> { validate(spec, validator = validator) }
     assertEquals(message, e.message)
 }
 

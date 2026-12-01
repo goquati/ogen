@@ -1,7 +1,7 @@
 import de.quati.ogen.plugin.intern.tasks.Validator
 import de.quati.ogen.plugin.intern.validation.brokenPathTemplateErrors
 import de.quati.ogen.plugin.intern.validation.queryOrFragmentInPathErrors
-import org.gradle.api.GradleException
+import de.quati.ogen.plugin.intern.OgenException
 import org.slf4j.event.Level
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -23,7 +23,7 @@ class TestPathTemplateCheck {
     @Test
     fun testNestedPathTemplate() {
         val logger = CapturingLogger()
-        val e = assertFailsWith<GradleException> { Validator(logger).validate(validatorConfigs("path-template-nested")) }
+        val e = assertFailsWith<OgenException> { Validator(logger).validate(validatorConfigs("path-template-nested")) }
         assertEquals(errorsMessage("path-template-nested", 1), e.message)
         assertContains(logger.at(Level.ERROR).map { it.trim() }, "path '/carts/{{id}}' has a variable inside a variable")
     }
