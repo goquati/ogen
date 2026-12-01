@@ -262,6 +262,118 @@ components:
           description: Sample field unique to this variant.
           type: string
 
+    OneOfBareMapping:
+      description: Union whose discriminator mapping names the variants by schema name instead of by reference.
+      oneOf:
+        - $ref: '#/components/schemas/OneOfBareMapping1'
+        - $ref: '#/components/schemas/OneOfBareMapping2'
+      discriminator:
+        propertyName: objectType
+        mapping:
+          bare1: OneOfBareMapping1
+          bare2: OneOfBareMapping2
+    OneOfBareMapping1:
+      description: First variant of OneOfBareMapping, mapped to discriminator value "bare1".
+      type: object
+      required:
+        - objectType
+        - bar
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        bar:
+          description: Sample field unique to this variant.
+          type: string
+    OneOfBareMapping2:
+      description: Second variant of OneOfBareMapping, mapped to discriminator value "bare2".
+      type: object
+      required:
+        - objectType
+        - foo
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        foo:
+          description: Sample field unique to this variant.
+          type: string
+
+    OneOfPartialMapping:
+      description: Union whose discriminator mapping covers only the first variant; the second is tagged by its schema name.
+      oneOf:
+        - $ref: '#/components/schemas/OneOfPartialMapping1'
+        - $ref: '#/components/schemas/OneOfPartialMapping2'
+      discriminator:
+        propertyName: objectType
+        mapping:
+          part1: '#/components/schemas/OneOfPartialMapping1'
+    OneOfPartialMapping1:
+      description: Variant mapped to discriminator value "part1".
+      type: object
+      required:
+        - objectType
+        - bar
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        bar:
+          description: Sample field unique to this variant.
+          type: string
+    OneOfPartialMapping2:
+      description: Variant the mapping leaves out, tagged "OneOfPartialMapping2".
+      type: object
+      required:
+        - objectType
+        - foo
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        foo:
+          description: Sample field unique to this variant.
+          type: string
+
+    OneOfAliasTargetMapping:
+      description: Union that references an alias while its mapping names the schema the alias stands for.
+      oneOf:
+        - $ref: '#/components/schemas/OneOfAliasTargetMapping1'
+        - $ref: '#/components/schemas/OneOfAliasTargetMapping2Alias'
+      discriminator:
+        propertyName: objectType
+        mapping:
+          target1: OneOfAliasTargetMapping1
+          target2: OneOfAliasTargetMapping2
+    OneOfAliasTargetMapping1:
+      description: First variant of OneOfAliasTargetMapping.
+      type: object
+      required:
+        - objectType
+        - bar
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        bar:
+          description: Sample field unique to this variant.
+          type: string
+    OneOfAliasTargetMapping2Alias:
+      $ref: '#/components/schemas/OneOfAliasTargetMapping2'
+    OneOfAliasTargetMapping2:
+      description: Second variant of OneOfAliasTargetMapping, referenced through an alias.
+      type: object
+      required:
+        - objectType
+        - foo
+      properties:
+        objectType:
+          description: Discriminator value identifying this variant.
+          type: string
+        foo:
+          description: Sample field unique to this variant.
+          type: string
+
     AllOfRef:
       description: Composition of two referenced object schemas.
       allOf:

@@ -65,11 +65,11 @@ internal abstract class OasWalker {
             if (index < 0 || key in SKIPPED_KEYS) return@forEach
             walk(value, descriptor.getElementDescriptor(index), pointer / key, base)
         }
-        // Mapping values are schema names or references; a reference contains '#' or '/'.
+        // Mapping values are schema names or references.
         if (descriptor.serialName.removeSuffix("?") == DISCRIMINATOR)
             (obj["mapping"] as? JsonObject)?.forEach { (key, value) ->
                 val ref = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@forEach
-                if ('#' in ref || '/' in ref) onRef(pointer / "mapping" / key, ref, SCHEMA, base)
+                if (Discriminator.isReference(ref)) onRef(pointer / "mapping" / key, ref, SCHEMA, base)
             }
     }
 

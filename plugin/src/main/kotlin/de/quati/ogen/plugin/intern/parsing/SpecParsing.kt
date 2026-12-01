@@ -40,6 +40,7 @@ internal fun OpenApi.parse(sourceVersion: OasVersion, config: SpecConfig): Spec 
         tagPathPrefixes = rawPaths.getTagPathPrefixes(),
         mediaTypes = rawComponents.mediaTypes ?: emptyMap(),
         parameters = rawComponents.parameters ?: emptyMap(),
+        rawSchemas = rawComponents.schemas ?: emptyMap(),
     )
 
     rawComponents.checkSchemaNameCollisions()

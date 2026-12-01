@@ -39,5 +39,10 @@ internal fun MediaType.parse(
 
 /** The discriminator; null without `propertyName`, which makes the schema an untyped value. */
 internal fun de.quati.ogen.plugin.intern.oas.model.Discriminator.parse(): Discriminator? = propertyName?.let {
-    Discriminator(propertyName = it, mapping = mapping?.mapValues { (_, ref) -> RefString.Schema.parse(ref) })
+    Discriminator(
+        propertyName = it,
+        mapping = mapping?.mapValues { (_, value) ->
+            RefString.Schema.parse(de.quati.ogen.plugin.intern.oas.model.Discriminator.toReference(value))
+        },
+    )
 }

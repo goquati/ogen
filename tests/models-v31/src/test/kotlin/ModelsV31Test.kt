@@ -46,16 +46,25 @@ import de.quati.ogen.oas.schemas.gen.model.MapInnerObjectDto
 import de.quati.ogen.oas.schemas.gen.model.MapPrimitiveDto
 import de.quati.ogen.oas.schemas.gen.model.MapRefDto
 import de.quati.ogen.oas.schemas.gen.model.NestedUnionDto
+import de.quati.ogen.oas.schemas.gen.model.OneOfBareMapping1Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfBareMapping2Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfBareMappingDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfDiscriminator1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfDiscriminator2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfDiscriminatorDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMapping1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMapping2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMappingDto
+import de.quati.ogen.oas.schemas.gen.model.OneOfPartialMapping1Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfPartialMapping2Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfPartialMappingDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnly1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnly2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnlyDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAliasDto
+import de.quati.ogen.oas.schemas.gen.model.OneOfAliasTargetMapping1Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfAliasTargetMapping2Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfAliasTargetMappingDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAlias1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAlias2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAliasMappingDto
@@ -212,6 +221,27 @@ class ModelsV31Test {
         OneOfMapping2Dto(foo = "world".toOption()).test(expectedString = """{"foo":"world"}""") // TODO ok?
         (OneOfMapping1Dto(bar = "abc".toOption()) as OneOfMappingDto).test(expectedString = """{"objectType":"obj1","bar":"abc"}""")
         (OneOfMapping2Dto(foo = "def".toOption()) as OneOfMappingDto).test(expectedString = """{"objectType":"obj2","foo":"def"}""")
+    }
+
+    @Test
+    @OptIn(ExperimentalSerializationApi::class)
+    fun `test oneOf with discriminator mapping by schema name`() {
+        (OneOfBareMapping1Dto(bar = "abc") as OneOfBareMappingDto).test(expectedString = """{"objectType":"bare1","bar":"abc"}""")
+        (OneOfBareMapping2Dto(foo = "def") as OneOfBareMappingDto).test(expectedString = """{"objectType":"bare2","foo":"def"}""")
+    }
+
+    @Test
+    @OptIn(ExperimentalSerializationApi::class)
+    fun `test oneOf with partial discriminator mapping`() {
+        (OneOfPartialMapping1Dto(bar = "abc") as OneOfPartialMappingDto).test(expectedString = """{"objectType":"part1","bar":"abc"}""")
+        (OneOfPartialMapping2Dto(foo = "def") as OneOfPartialMappingDto).test(expectedString = """{"objectType":"OneOfPartialMapping2","foo":"def"}""")
+    }
+
+    @Test
+    @OptIn(ExperimentalSerializationApi::class)
+    fun `test oneOf with discriminator mapping to the target of an alias variant`() {
+        (OneOfAliasTargetMapping1Dto(bar = "abc") as OneOfAliasTargetMappingDto).test(expectedString = """{"objectType":"target1","bar":"abc"}""")
+        (OneOfAliasTargetMapping2Dto(foo = "def") as OneOfAliasTargetMappingDto).test(expectedString = """{"objectType":"target2","foo":"def"}""")
     }
 
     @Test

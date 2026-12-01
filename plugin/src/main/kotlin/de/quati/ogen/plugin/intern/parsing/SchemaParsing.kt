@@ -2,6 +2,7 @@ package de.quati.ogen.plugin.intern.parsing
 
 import de.quati.kotlin.util.poet.toCamelCase
 import de.quati.ogen.plugin.intern.model.Component
+import de.quati.ogen.plugin.intern.model.ComponentName
 import de.quati.ogen.plugin.intern.model.Constraints
 import de.quati.ogen.plugin.intern.model.RefString
 import de.quati.ogen.plugin.intern.model.Spec
@@ -99,6 +100,41 @@ context(_: ParserContext)
 private fun Schema.isExplicitNullType() = view().isExplicitNullType
 
 private fun SchemaView.refObjOrNull() = ref?.let(RefString.Schema::parse)
+
+/** A `oneOf` alternative of a sealed interface: its reference, the parsed reference, and the schema it ends at. */
+private data class Variant(val ref: RefString.Schema, val schema: Component.Schema.Ref, val target: ComponentName.Schema)
+
+/**
+ * The schema this reference ends at once components that [parse] reads as a mere reference (aliases) are followed.
+ * Aliases are only registered while the components are parsed, so this works on the raw ones.
+ */
+context(c: ParserContext)
+private fun RefString.Schema.resolveAliasTarget(): ComponentName.Schema {
+    val seen = mutableSetOf<String>()
+    var current = this
+    while (seen.add(current.value)) current = c.rawSchema(current)?.aliasRefOrNull() ?: break
+    return current.schemaName
+}
+
+/**
+ * The reference [parse] reduces this schema to, or null if it becomes anything else: a `$ref`, or a composition
+ * without discriminator, `properties` and `additionalProperties` whose single alternative other than null is one.
+ */
+context(c: ParserContext)
+private fun Schema.aliasRefOrNull(): RefString.Schema? {
+    val s = (this as? Schema.Obj)?.takeIf { c.version == Spec.Version.V3_0 }?.unwrapMigratedNullableAllOf() ?: view()
+    val o = s.obj
+    if (s.isExplicitNullType) return null
+    s.refObjOrNull()?.let { return it }
+    if (o.not != null || o.discriminator != null || o.additionalProperties != null) return null
+    if (o.properties?.isNotEmpty() == true) return null
+    val alternatives = when {
+        o.oneOf != null -> o.oneOf
+        o.anyOf != null && o.allOf != null -> null
+        else -> o.anyOf ?: o.allOf
+    } ?: return null
+    return alternatives.filterNot { it.isExplicitNullType() }.singleOrNull()?.aliasRefOrNull()
+}
 private fun SchemaView.parseRefOrNull() = refObjOrNull()?.let {
     Component.Schema.Ref.create(
         name = it.schemaName,
@@ -295,18 +331,27 @@ internal fun Schema.parse(
                     ?.parse(location)
                     ?.copySchema { it || isNullable }
                     ?: s.toUnknown(location)
-            if (disc.mapping != null && disc.mapping.size != rawSchemasNonNull.size)
-                return@run s.toUnknown(location)
-            val mappingReversed = disc.mapping?.entries?.associate { it.value to it.key }
-            val innerSchemas = rawSchemasNonNull.associate { schema ->
+            val variants = rawSchemasNonNull.map { schema ->
                 val refItem = schema.refObjOrNull() ?: return@run s.toUnknown(location)
-                val itemName = if (mappingReversed == null)
-                    refItem.schemaName.rawClassName
-                else
-                    mappingReversed[refItem] ?: return@run s.toUnknown(location)
                 val refSchema = schema.parseRefOrNull() ?: return@run s.toUnknown(location)
-                itemName to refSchema
+                Variant(refItem, refSchema, target = refItem.resolveAliasTarget())
             }
+            // Mapping and variants are matched by the schema they end at, so either side may name it through aliases.
+            val mappedKeys = disc.mapping.orEmpty().entries.groupBy({ it.value.resolveAliasTarget() }, { it.key })
+            val targets = variants.map { it.target }
+            // Each variant needs exactly one tag: a variant named twice, a mapping entry for no variant (a typo would
+            // otherwise give its variant the implicit tag), or several keys for one variant leave the value untyped.
+            if (targets.distinct().size != targets.size || !targets.containsAll(mappedKeys.keys))
+                return@run s.toUnknown(location)
+            val innerSchemas = variants.associate { variant ->
+                // A variant the mapping leaves out is tagged with its schema name, as written in the spec.
+                val tag = mappedKeys[variant.target]
+                    ?.let { it.singleOrNull() ?: return@run s.toUnknown(location) }
+                    ?: variant.ref.componentName
+                    ?: variant.ref.schemaName.rawClassName
+                tag to variant.schema
+            }
+            if (innerSchemas.size != variants.size) return@run s.toUnknown(location)
 
             Component.Schema.SealedInterface(
                 isNullable = isNullable,

@@ -6,6 +6,8 @@ import de.quati.kotlin.util.poet.toCamelCase
 import de.quati.ogen.plugin.EndpointInfo
 import de.quati.ogen.plugin.intern.codegen.CodeGenContext
 import de.quati.ogen.plugin.intern.codegen.ComponentsContext
+import de.quati.ogen.plugin.intern.oas.ref.JsonPointer
+import de.quati.ogen.plugin.intern.oas.ref.UriText
 
 internal data class TypeWithFormat(
     val type: String,
@@ -163,7 +165,13 @@ internal sealed interface RefString {
 
     @JvmInline
     value class Schema private constructor(override val value: String) : RefString {
-        val schemaName get() = ComponentName.Schema.Root.parse(value.substringAfterLast("/"))
+        /** The name of the component schema this refers to, decoded; null if it refers to no entry of `components/schemas`. */
+        val componentName: String?
+            get() = value.takeIf { it.startsWith("#") }
+                ?.let { runCatching { JsonPointer.parse(UriText.decode(it.substring(1))) }.getOrNull() }
+                ?.segments?.takeIf { it.size == 3 && it[0] == "components" && it[1] == "schemas" }?.get(2)
+
+        val schemaName get() = ComponentName.Schema.Root.parse(componentName ?: value.substringAfterLast("/"))
 
         companion object {
             fun parse(value: String) = Schema(value)
@@ -350,7 +358,7 @@ internal sealed interface ComponentName {
 
 internal data class Discriminator(
     val propertyName: String,
-    val mapping: Map<String, RefString>?,
+    val mapping: Map<String, RefString.Schema>?,
 )
 
 internal data class ElementDiscriminatorInfo(

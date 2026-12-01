@@ -1,6 +1,7 @@
 package de.quati.ogen.plugin.intern.validation
 
 import de.quati.ogen.plugin.intern.oas.decode.OasDecoder
+import de.quati.ogen.plugin.intern.oas.model.Discriminator
 import de.quati.ogen.plugin.intern.oas.model.Example
 import de.quati.ogen.plugin.intern.oas.model.RefOr
 import de.quati.ogen.plugin.intern.oas.model.Schema
@@ -206,7 +207,7 @@ internal class ValueChecker(private val spec: ValidatedSpec, private val checkFo
         val name = discriminator.propertyName ?: return null
         val key = ((value as? JsonObject)?.get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         fun alternative(target: String?): Schema? {
-            val ref = target?.let { if (it.startsWith("#") || '/' in it) it else "$SCHEMAS$it" } ?: return null
+            val ref = target?.let(Discriminator::toReference) ?: return null
             return alternatives.firstOrNull { (it as? Schema.Obj)?.ref == ref }
         }
         return alternative(discriminator.mapping?.get(key) ?: key) ?: alternative(discriminator.defaultMapping)
@@ -363,7 +364,6 @@ internal class ValueChecker(private val spec: ValidatedSpec, private val checkFo
     }
 
     private companion object {
-        const val SCHEMAS = "#/components/schemas/"
         val INT32 = BigDecimal(Int.MIN_VALUE)..BigDecimal(Int.MAX_VALUE)
         val INT64 = BigDecimal(Long.MIN_VALUE)..BigDecimal(Long.MAX_VALUE)
         val UUID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
