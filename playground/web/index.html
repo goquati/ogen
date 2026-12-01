@@ -133,6 +133,7 @@
   <button id="run" disabled>Generate<kbd id="shortcut">⌘↵</kbd></button>
   <label class="auto"><input type="checkbox" id="auto" checked> Generate while typing</label>
   <button id="reset" class="secondary" title="Back to the example spec and the default options">Reset</button>
+  <button id="share" class="secondary" title="Copy a link to this spec and these options">Share</button>
   <span class="status" id="status">Loading…</span>
 </header>
 <main>
@@ -231,19 +232,25 @@ components:
     serverSpringV4: { enabled: true, postfix: "Api", addOperationContext: false, apiResponse: false },
   };
   const STORAGE_KEY = "ogen-playground-options";
+  /** Saved or shared options on top of the defaults, so settings added since then get their default. */
+  function withDefaults(saved) {
+    const o = Object.assign(structuredClone(DEFAULT_OPTIONS), saved,
+      ...["validator", "model", "clientKtor", "serverSpringV4"].map(k => ({ [k]: { ...DEFAULT_OPTIONS[k], ...saved[k] } })));
+    // naming conventions were plain names before they had options
+    for (const naming of [o.validator.naming, o.validator.naming?.parameter])
+      for (const [k, v] of Object.entries(naming ?? {})) if (typeof v === "string") naming[k] = { name: v };
+    return o;
+  }
   let options = structuredClone(DEFAULT_OPTIONS);
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved) options = Object.assign(structuredClone(DEFAULT_OPTIONS), saved,
-      ...["validator", "model", "clientKtor", "serverSpringV4"].map(k => ({ [k]: { ...DEFAULT_OPTIONS[k], ...saved[k] } })));
+    if (saved) options = withDefaults(saved);
   } catch (_) {}
-  // naming conventions were plain names before they had options
-  for (const naming of [options.validator.naming, options.validator.naming?.parameter])
-    for (const [k, v] of Object.entries(naming ?? {})) if (typeof v === "string") naming[k] = { name: v };
 
   const get = path => path.split(".").reduce((o, k) => o?.[k], options);
   function changed() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(options)); } catch (_) {}
+    scheduleUrlUpdate();
     renderDsl();
     run();
   }
@@ -586,22 +593,33 @@ components:
     }
   }
 
-  $("copy").onclick = async e => {
-    e.preventDefault(); // inside the summary: don't collapse the panel
-    const text = dslText();
-    let ok = false;
+  /** Copies a text, or a text still being computed: Safari allows a clipboard write only right in the click. */
+  async function copyText(textOrPromise) {
     try {
-      await navigator.clipboard.writeText(text);
-      ok = true;
+      if (window.ClipboardItem && navigator.clipboard?.write) {
+        const blob = Promise.resolve(textOrPromise).then(s => new Blob([s], { type: "text/plain" }));
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      } else {
+        await navigator.clipboard.writeText(await textOrPromise);
+      }
+      return true;
     } catch (_) {
+      const text = await textOrPromise;
       // e.g. a page opened from file:// in a browser that only allows the clipboard API on https
       const area = Object.assign(document.createElement("textarea"), { value: text });
       area.style.position = "fixed"; area.style.opacity = "0";
       document.body.append(area);
       area.select();
+      let ok = false;
       try { ok = document.execCommand("copy"); } catch (_) {}
       area.remove();
+      return ok;
     }
+  }
+
+  $("copy").onclick = async e => {
+    e.preventDefault(); // inside the summary: don't collapse the panel
+    const ok = await copyText(dslText());
     $("copied").textContent = ok ? "copied" : "copy failed";
     setTimeout(() => $("copied").textContent = "", 1500);
   };
@@ -666,6 +684,10 @@ components:
       const paths = Object.keys(files);
       select(paths.includes(selected) ? selected : paths[0] ?? null);
       renderMessages(result.messages, result.error);
+      if (linkError) {
+        $("message-list").prepend(Object.assign(document.createElement("li"), { className: "WARN", textContent: linkError }));
+        linkError = null;
+      }
       const ms = Math.round(performance.now() - t);
       if (result.error) {
         $("status").textContent = "Generation failed";
@@ -678,6 +700,7 @@ components:
 
   let timer;
   specEditor.on("change", () => {
+    scheduleUrlUpdate();
     if (!$("auto").checked) return;
     clearTimeout(timer);
     timer = setTimeout(run, 600);
@@ -694,12 +717,89 @@ components:
     options = structuredClone(DEFAULT_OPTIONS);
     selected = null;
     specEditor.setValue(DEFAULT_SPEC);
+    scheduleUrlUpdate();
     renderDsl();
     run();
   };
-  $("run").disabled = false;
-  renderDsl();
-  run();
+
+  // ---- The spec and the options in the URL ----
+  // The fragment #code=… holds {spec?, options?} (each only when it differs from the default) as JSON,
+  // deflate-compressed and base64url-encoded. A fragment never reaches the server and has no practical length limit.
+  // The URL follows every edit, so a reload keeps the state and the address bar is always a share link.
+  const toBase64Url = bytes => {
+    let s = "";
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const fromBase64Url = code => Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  const pipe = (data, transform) => new Response(new Blob([data]).stream().pipeThrough(transform));
+
+  async function encodeState(state) {
+    return toBase64Url(new Uint8Array(await pipe(JSON.stringify(state), new CompressionStream("deflate-raw")).arrayBuffer()));
+  }
+  async function decodeState(code) {
+    return JSON.parse(await pipe(fromBase64Url(code), new DecompressionStream("deflate-raw")).text());
+  }
+
+  async function shareUrl() {
+    const state = {};
+    const spec = specEditor.getValue();
+    if (spec !== DEFAULT_SPEC) state.spec = spec;
+    if (JSON.stringify(options) !== JSON.stringify(DEFAULT_OPTIONS)) state.options = options;
+    const url = new URL(location.href);
+    url.hash = Object.keys(state).length ? "code=" + await encodeState(state) : "";
+    return url.href;
+  }
+
+  let urlTimer, urlVersion = 0;
+  function scheduleUrlUpdate() {
+    clearTimeout(urlTimer);
+    urlTimer = setTimeout(updateUrl, 300);
+  }
+  async function updateUrl() {
+    clearTimeout(urlTimer);
+    const version = ++urlVersion;
+    const href = await shareUrl();
+    // an older, slower encoding must not overwrite a newer one
+    if (version === urlVersion && href !== location.href) history.replaceState(history.state, "", href);
+    return href;
+  }
+
+  let linkError = null;
+  /** Loads the state of a #code=… link, if the URL has one; options from a link win over the saved ones. */
+  async function loadFromUrl() {
+    const code = new URLSearchParams(location.hash.slice(1)).get("code");
+    if (!code) return;
+    try {
+      const state = await decodeState(code);
+      options = withDefaults(state.options ?? {});
+      selected = null;
+      specEditor.setValue(state.spec ?? DEFAULT_SPEC);
+      clearTimeout(timer); // the change event of setValue: run() follows anyway
+      clearTimeout(urlTimer);
+    } catch (e) {
+      linkError = "This link's spec and options could not be read: the link may be cut off.";
+    }
+  }
+  // a link pasted into the address bar of an open playground only changes the fragment
+  addEventListener("hashchange", async () => {
+    await loadFromUrl();
+    renderDsl();
+    run();
+  });
+
+  $("share").onclick = async () => {
+    const ok = await copyText(updateUrl());
+    $("share").textContent = ok ? "Link copied" : "Copy failed";
+    setTimeout(() => $("share").textContent = "Share", 1500);
+  };
+
+  (async () => {
+    await loadFromUrl();
+    $("run").disabled = false;
+    renderDsl();
+    run();
+  })();
 </script>
 </body>
 </html>
