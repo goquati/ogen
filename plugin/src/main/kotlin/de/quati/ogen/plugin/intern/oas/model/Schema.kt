@@ -1,5 +1,6 @@
 package de.quati.ogen.plugin.intern.oas.model
 
+import de.quati.ogen.plugin.intern.oas.ref.JsonPointer
 import de.quati.ogen.plugin.intern.oas.serial.AnyValueSerializer
 import de.quati.ogen.plugin.intern.oas.serial.BigDecimalSerializer
 import de.quati.ogen.plugin.intern.oas.serial.Extensible
@@ -161,6 +162,15 @@ internal data class Discriminator(
     @SerialName(OasSerialNames.EXTENSIONS_KEY) override val extensions: Map<String, JsonElement> = emptyMap(),
 ) : Extensible {
     internal object Serializer : ExtensibleSerializer<Discriminator>(generatedSerializer())
+
+    companion object {
+        /** Whether a `mapping` value is a reference; any other value is the name of a component schema. */
+        fun isReference(mappingValue: String) = '#' in mappingValue || '/' in mappingValue
+
+        /** A `mapping` value as reference: a component schema name becomes the local reference to it. */
+        fun toReference(mappingValue: String) = if (isReference(mappingValue)) mappingValue
+        else "#" + JsonPointer.of("components", "schemas", mappingValue).toUriFragment()
+    }
 }
 
 @Serializable(with = Xml.Serializer::class)

@@ -94,9 +94,10 @@ pattern with `false` matches.
 A `oneOf` with a `discriminator` whose alternatives are all references becomes a sealed interface with
 `@JsonClassDiscriminator(propertyName)`, and every alternative a class of it with `@SerialName(tag)`. The class has no
 property for the discriminator, as `Json` writes it. The tag of an alternative is its key in `discriminator.mapping`,
-or its schema name if the mapping leaves it out (or there is none). A mapping value is a reference if it contains `#`
-or `/`, and otherwise the name of a component schema. Mapping and alternatives are matched by the schema they end at,
-so either may name it through a component that only refers to it:
+or its schema name as written in the spec if the mapping leaves it out (or there is none). A mapping value is a
+reference if it contains `#` or `/`, and otherwise the name of a component schema. Mapping and alternatives are matched
+by the schema they end at, so either may name it through a component that only refers to it (with `$ref`, or with an
+`allOf`, `anyOf` or `oneOf` of that one reference):
 
 ```yaml
 Pet:

@@ -21,6 +21,21 @@ components:
     VariantTwice:
       oneOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/BAlias'}]
       discriminator: {propertyName: kind}
+    VariantTwiceThroughAllOf:
+      oneOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/BAllOfAlias'}]
+      discriminator: {propertyName: kind}
+    MappedToAnyOfAliasTarget:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/BAnyOfAlias'}]
+      discriminator: {propertyName: kind, mapping: {b: B}}
+    RawNameTags:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/snake_case_b'}]
+      discriminator: {propertyName: kind, mapping: {a: A}}
+    EncodedRef:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/%42'}]
+      discriminator: {propertyName: kind, mapping: {a: A, b: B}}
     A: {type: object, properties: {kind: {type: string}}}
     B: {type: object, properties: {kind: {type: string}}}
     BAlias: {$ref: '#/components/schemas/B'}
+    BAllOfAlias: {allOf: [{$ref: '#/components/schemas/B'}]}
+    BAnyOfAlias: {anyOf: [{$ref: '#/components/schemas/B'}, {type: 'null'}]}
+    snake_case_b: {type: object, properties: {kind: {type: string}}}

@@ -24,8 +24,23 @@ class TestDiscriminatorMapping {
     }
 
     @Test
+    fun `a mapping to the schema an anyOf alias stands for matches it`() {
+        assertEquals(mapOf("A" to "A", "b" to "BAnyOfAlias"), tags("MappedToAnyOfAliasTarget"))
+    }
+
+    @Test
+    fun `the implicit tag is the schema name as written, not the Kotlin name`() {
+        assertEquals(mapOf("a" to "A", "snake_case_b" to "SnakeCaseB"), tags("RawNameTags"))
+    }
+
+    @Test
+    fun `a percent-encoded reference matches the mapping by its decoded name`() {
+        assertEquals(mapOf("a" to "A", "b" to "B"), tags("EncodedRef"))
+    }
+
+    @Test
     fun `unclear tags leave the value untyped`() {
-        listOf("Typo", "SeveralKeys", "TagClash", "VariantTwice").forEach {
+        listOf("Typo", "SeveralKeys", "TagClash", "VariantTwice", "VariantTwiceThroughAllOf").forEach {
             assertIs<Component.Schema.Unknown>(schema(it), it)
         }
     }

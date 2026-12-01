@@ -105,21 +105,35 @@ private fun SchemaView.refObjOrNull() = ref?.let(RefString.Schema::parse)
 private data class Variant(val ref: RefString.Schema, val schema: Component.Schema.Ref, val target: ComponentName.Schema)
 
 /**
- * The schema this reference ends at once components that only refer to another schema (aliases) are followed, read
- * as [parse] reads them; aliases are only registered while the components are parsed, so this works on the raw ones.
+ * The schema this reference ends at once components that [parse] reads as a mere reference (aliases) are followed.
+ * Aliases are only registered while the components are parsed, so this works on the raw ones.
  */
 context(c: ParserContext)
 private fun RefString.Schema.resolveAliasTarget(): ComponentName.Schema {
     val seen = mutableSetOf<String>()
     var current = this
-    while (seen.add(current.value)) {
-        val raw = c.rawSchema(current) ?: break
-        val s = (raw as? Schema.Obj)?.takeIf { c.version == Spec.Version.V3_0 }?.unwrapMigratedNullableAllOf()
-            ?: raw.view()
-        if (s.isExplicitNullType) break
-        current = s.refObjOrNull() ?: break
-    }
+    while (seen.add(current.value)) current = c.rawSchema(current)?.aliasRefOrNull() ?: break
     return current.schemaName
+}
+
+/**
+ * The reference [parse] reduces this schema to, or null if it becomes anything else: a `$ref`, or a composition
+ * without discriminator, `properties` and `additionalProperties` whose single alternative other than null is one.
+ */
+context(c: ParserContext)
+private fun Schema.aliasRefOrNull(): RefString.Schema? {
+    val s = (this as? Schema.Obj)?.takeIf { c.version == Spec.Version.V3_0 }?.unwrapMigratedNullableAllOf() ?: view()
+    val o = s.obj
+    if (s.isExplicitNullType) return null
+    s.refObjOrNull()?.let { return it }
+    if (o.not != null || o.discriminator != null || o.additionalProperties != null) return null
+    if (o.properties?.isNotEmpty() == true) return null
+    val alternatives = when {
+        o.oneOf != null -> o.oneOf
+        o.anyOf != null && o.allOf != null -> null
+        else -> o.anyOf ?: o.allOf
+    } ?: return null
+    return alternatives.filterNot { it.isExplicitNullType() }.singleOrNull()?.aliasRefOrNull()
 }
 private fun SchemaView.parseRefOrNull() = refObjOrNull()?.let {
     Component.Schema.Ref.create(
@@ -330,9 +344,10 @@ internal fun Schema.parse(
             if (targets.distinct().size != targets.size || !targets.containsAll(mappedKeys.keys))
                 return@run s.toUnknown(location)
             val innerSchemas = variants.associate { variant ->
-                // A variant the mapping leaves out is tagged with its schema name.
+                // A variant the mapping leaves out is tagged with its schema name, as written in the spec.
                 val tag = mappedKeys[variant.target]
                     ?.let { it.singleOrNull() ?: return@run s.toUnknown(location) }
+                    ?: variant.ref.componentName
                     ?: variant.ref.schemaName.rawClassName
                 tag to variant.schema
             }

@@ -30,8 +30,7 @@ internal class ParserContext(
 ) : SpecInfoContext {
 
     /** The schema a reference to `components/schemas` names, as read; null if there is none. */
-    fun rawSchema(ref: RefString.Schema): Schema? =
-        ref.value.takeIf { it.startsWith(SCHEMAS) }?.let { rawSchemas[it.removePrefix(SCHEMAS)] }
+    fun rawSchema(ref: RefString.Schema): Schema? = ref.componentName?.let(rawSchemas::get)
 
     /** The parameter a reference to `components/parameters` names, following references; null if there is none. */
     fun resolveParameter(ref: String): Parameter? {
@@ -123,9 +122,8 @@ internal class ParserContext(
         return OperationName.parse(name)
     }
 
-    companion object {
-        private const val PARAMETERS = "#/components/parameters/"
-        const val SCHEMAS = "#/components/schemas/"
+    private companion object {
+        const val PARAMETERS = "#/components/parameters/"
     }
 
     fun checkOperationId(id: OperationName, tag: Tag) {
