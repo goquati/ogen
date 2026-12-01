@@ -70,6 +70,7 @@ subprojects {
             iosArm64()
             macosArm64()
             iosSimulatorArm64()
+            linuxX64()
         }
 
         compilerOptions {

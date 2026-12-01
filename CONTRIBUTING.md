@@ -26,7 +26,7 @@ Further documentation for users lives in [`README.md`](README.md) and [`docs/`](
 ## Prerequisites
 
 - JDK 25 (the version CI uses). The builds pick their toolchains via the Foojay resolver.
-- macOS on Apple Silicon only if you want to run the Kotlin/Native tests locally (see below).
+- Linux x64 to run the Kotlin/Native tests (`linuxX64Test`); on other hosts they are compiled, but skipped.
 
 ## Building and testing
 
@@ -34,11 +34,8 @@ Further documentation for users lives in [`README.md`](README.md) and [`docs/`](
 # Plugin: compile and run the unit tests
 cd plugin && ./gradlew build
 
-# Integration tests, without Kotlin/Native
-cd tests && ./gradlew check -x :models-kmp:macosArm64Test
-
-# Kotlin/Native tests (macOS only)
-cd tests && ./gradlew --no-parallel :models-kmp:macosArm64Test :models-kmp:compileKotlinIosArm64
+# Integration tests, Kotlin/Native included (run on Linux x64 only)
+cd tests && ./gradlew check
 ```
 
 These are the same commands the [Check workflow](.github/workflows/check.yml) runs on every pull request. Since

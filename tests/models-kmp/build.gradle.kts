@@ -18,7 +18,7 @@ configurations.all {
 
 kotlin {
     // One runtime per target is enough: the generated code is the same for all of them, and every extra
-    // runtime adds its own test run to the CI.
+    // runtime adds its own test run to the CI. Kotlin/Native is tested on Linux, as the CI runs on Linux only.
     jvm()
     js {
         nodejs()
@@ -27,8 +27,7 @@ kotlin {
     wasmJs {
         nodejs()
     }
-    iosArm64()
-    macosArm64()
+    linuxX64()
 
     sourceSets {
         commonMain.dependencies {
