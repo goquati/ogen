@@ -594,17 +594,9 @@ components:
   }
 
   /** Copies a text, or a text still being computed: Safari allows a clipboard write only right in the click. */
-  async function copyText(textOrPromise) {
-    try {
-      if (window.ClipboardItem && navigator.clipboard?.write) {
-        const blob = Promise.resolve(textOrPromise).then(s => new Blob([s], { type: "text/plain" }));
-        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
-      } else {
-        await navigator.clipboard.writeText(await textOrPromise);
-      }
-      return true;
-    } catch (_) {
-      const text = await textOrPromise;
+  // Not async on purpose: Safari copies only when the write starts right in the click, before any await.
+  function copyText(text) {
+    const viaTextarea = () => {
       // e.g. a page opened from file:// in a browser that only allows the clipboard API on https
       const area = Object.assign(document.createElement("textarea"), { value: text });
       area.style.position = "fixed"; area.style.opacity = "0";
@@ -614,7 +606,9 @@ components:
       try { ok = document.execCommand("copy"); } catch (_) {}
       area.remove();
       return ok;
-    }
+    };
+    if (!navigator.clipboard?.writeText) return Promise.resolve(viaTextarea());
+    return navigator.clipboard.writeText(text).then(() => true, viaTextarea);
   }
 
   $("copy").onclick = async e => {
@@ -751,8 +745,9 @@ components:
     return url.href;
   }
 
-  let urlTimer, urlVersion = 0;
+  let urlTimer, urlVersion = 0, urlPending = false;
   function scheduleUrlUpdate() {
+    urlPending = true;
     clearTimeout(urlTimer);
     urlTimer = setTimeout(updateUrl, 300);
   }
@@ -761,7 +756,10 @@ components:
     const version = ++urlVersion;
     const href = await shareUrl();
     // an older, slower encoding must not overwrite a newer one
-    if (version === urlVersion && href !== location.href) history.replaceState(history.state, "", href);
+    if (version === urlVersion) {
+      if (href !== location.href) history.replaceState(history.state, "", href);
+      urlPending = false;
+    }
     return href;
   }
 
@@ -776,7 +774,8 @@ components:
       selected = null;
       specEditor.setValue(state.spec ?? DEFAULT_SPEC);
       clearTimeout(timer); // the change event of setValue: run() follows anyway
-      clearTimeout(urlTimer);
+      clearTimeout(urlTimer); // the URL is the link that was just loaded
+      urlPending = false;
     } catch (e) {
       linkError = "This link's spec and options could not be read: the link may be cut off.";
     }
@@ -789,7 +788,9 @@ components:
   });
 
   $("share").onclick = async () => {
-    const ok = await copyText(updateUrl());
+    // The URL is the share link once it caught up with the last edit, which takes about 300 ms: then copy it
+    // right in the click. A click right after an edit has to wait for the encoding, which Safari may refuse.
+    const ok = await (urlPending ? updateUrl().then(copyText) : copyText(location.href));
     $("share").textContent = ok ? "Link copied" : "Copy failed";
     setTimeout(() => $("share").textContent = "Share", 1500);
   };
