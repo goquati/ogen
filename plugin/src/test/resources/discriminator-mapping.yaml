@@ -1,0 +1,26 @@
+openapi: 3.1.0
+info: {title: discriminator mappings, version: 1.0.0}
+paths: {}
+components:
+  schemas:
+    Partial:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
+      discriminator: {propertyName: kind, mapping: {a: A}}
+    MappedToAliasTarget:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/BAlias'}]
+      discriminator: {propertyName: kind, mapping: {a: A, b: '#/components/schemas/B'}}
+    Typo:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
+      discriminator: {propertyName: kind, mapping: {a: A, b: Bb}}
+    SeveralKeys:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
+      discriminator: {propertyName: kind, mapping: {a: A, a2: A, b: B}}
+    TagClash:
+      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
+      discriminator: {propertyName: kind, mapping: {B: A}}
+    VariantTwice:
+      oneOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/BAlias'}]
+      discriminator: {propertyName: kind}
+    A: {type: object, properties: {kind: {type: string}}}
+    B: {type: object, properties: {kind: {type: string}}}
+    BAlias: {$ref: '#/components/schemas/B'}

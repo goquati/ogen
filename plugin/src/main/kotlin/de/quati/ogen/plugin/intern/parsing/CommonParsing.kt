@@ -45,7 +45,7 @@ internal fun de.quati.ogen.plugin.intern.oas.model.Discriminator.parse(): Discri
     Discriminator(
         propertyName = it,
         mapping = mapping?.mapValues { (_, value) ->
-            RefString.Schema.parse(if ('#' in value || '/' in value) value else "#/components/schemas/$value")
+            RefString.Schema.parse(if ('#' in value || '/' in value) value else "${ParserContext.SCHEMAS}$value")
         },
     )
 }

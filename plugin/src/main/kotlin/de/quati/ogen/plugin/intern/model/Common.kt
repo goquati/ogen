@@ -350,7 +350,7 @@ internal sealed interface ComponentName {
 
 internal data class Discriminator(
     val propertyName: String,
-    val mapping: Map<String, RefString>?,
+    val mapping: Map<String, RefString.Schema>?,
 )
 
 internal data class ElementDiscriminatorInfo(

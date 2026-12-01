@@ -89,6 +89,33 @@ ThingDto(id: Option<String>, tenant: String, additionalProperties: Map<String, S
 With `additionalProperties: false`, a required name that no pattern allows is a spec error, and so is one that a
 pattern with `false` matches.
 
+## `oneOf` and discriminators
+
+A `oneOf` with a `discriminator` whose alternatives are all references becomes a sealed interface with
+`@JsonClassDiscriminator(propertyName)`, and every alternative a class of it with `@SerialName(tag)`. The class has no
+property for the discriminator, as `Json` writes it. The tag of an alternative is its key in `discriminator.mapping`,
+or its schema name if the mapping leaves it out (or there is none). A mapping value is a reference if it contains `#`
+or `/`, and otherwise the name of a component schema. Mapping and alternatives are matched by the schema they end at,
+so either may name it through a component that only refers to it:
+
+```yaml
+Pet:
+  oneOf: [{$ref: '#/components/schemas/Cat'}, {$ref: '#/components/schemas/DogAlias'}]
+  discriminator: {propertyName: kind, mapping: {cat: Cat}}
+DogAlias: {$ref: '#/components/schemas/Dog'}
+```
+
+```kotlin
+sealed interface PetDto
+@SerialName("cat") data class CatDto(...) : PetDto
+@SerialName("DogAlias") data class DogDto(...) : PetDto
+```
+
+When the tags are unclear, the `oneOf` is an untyped value (`JsonElement`) instead: an alternative that is no
+reference, a mapping entry for a schema that is no alternative, two keys for one alternative, two alternatives for one
+schema, or two alternatives with the same tag. A `oneOf` without a discriminator is untyped unless it has a single
+alternative.
+
 ## Bean Validation
 
 `beanValidation = true` in a spec's `add {}` block annotates the model properties with the Jakarta Bean Validation

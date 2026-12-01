@@ -4,6 +4,7 @@ import de.quati.ogen.plugin.EndpointInfo
 import de.quati.ogen.plugin.intern.model.Component
 import de.quati.ogen.plugin.intern.model.ComponentName
 import de.quati.ogen.plugin.intern.model.OperationName
+import de.quati.ogen.plugin.intern.model.RefString
 import de.quati.ogen.plugin.intern.model.Security
 import de.quati.ogen.plugin.intern.model.Spec
 import de.quati.ogen.plugin.intern.model.SpecInfoContext
@@ -12,6 +13,7 @@ import de.quati.ogen.plugin.intern.model.HttpMethod
 import de.quati.ogen.plugin.intern.oas.model.MediaType
 import de.quati.ogen.plugin.intern.oas.model.Parameter
 import de.quati.ogen.plugin.intern.oas.model.RefOr
+import de.quati.ogen.plugin.intern.oas.model.Schema
 
 internal class ParserContext(
     override val version: Spec.Version,
@@ -23,7 +25,13 @@ internal class ParserContext(
     private val mediaTypes: Map<String, RefOr<MediaType>> = emptyMap(),
     /** `components/parameters`, as swagger-parser put referenced parameters of operations in place. */
     private val parameters: Map<String, RefOr<Parameter>> = emptyMap(),
+    /** `components/schemas` as read, to follow aliases before the components are parsed. */
+    private val rawSchemas: Map<String, Schema> = emptyMap(),
 ) : SpecInfoContext {
+
+    /** The schema a reference to `components/schemas` names, as read; null if there is none. */
+    fun rawSchema(ref: RefString.Schema): Schema? =
+        ref.value.takeIf { it.startsWith(SCHEMAS) }?.let { rawSchemas[it.removePrefix(SCHEMAS)] }
 
     /** The parameter a reference to `components/parameters` names, following references; null if there is none. */
     fun resolveParameter(ref: String): Parameter? {
@@ -115,8 +123,9 @@ internal class ParserContext(
         return OperationName.parse(name)
     }
 
-    private companion object {
-        const val PARAMETERS = "#/components/parameters/"
+    companion object {
+        private const val PARAMETERS = "#/components/parameters/"
+        const val SCHEMAS = "#/components/schemas/"
     }
 
     fun checkOperationId(id: OperationName, tag: Tag) {

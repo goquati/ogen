@@ -55,10 +55,16 @@ import de.quati.ogen.oas.schemas.gen.model.OneOfDiscriminatorDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMapping1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMapping2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfMappingDto
+import de.quati.ogen.oas.schemas.gen.model.OneOfPartialMapping1Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfPartialMapping2Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfPartialMappingDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnly1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnly2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfTagOnlyDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAliasDto
+import de.quati.ogen.oas.schemas.gen.model.OneOfAliasTargetMapping1Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfAliasTargetMapping2Dto
+import de.quati.ogen.oas.schemas.gen.model.OneOfAliasTargetMappingDto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAlias1Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAlias2Dto
 import de.quati.ogen.oas.schemas.gen.model.OneOfAliasMappingDto
@@ -222,6 +228,20 @@ class ModelsV31Test {
     fun `test oneOf with discriminator mapping by schema name`() {
         (OneOfBareMapping1Dto(bar = "abc") as OneOfBareMappingDto).test(expectedString = """{"objectType":"bare1","bar":"abc"}""")
         (OneOfBareMapping2Dto(foo = "def") as OneOfBareMappingDto).test(expectedString = """{"objectType":"bare2","foo":"def"}""")
+    }
+
+    @Test
+    @OptIn(ExperimentalSerializationApi::class)
+    fun `test oneOf with partial discriminator mapping`() {
+        (OneOfPartialMapping1Dto(bar = "abc") as OneOfPartialMappingDto).test(expectedString = """{"objectType":"part1","bar":"abc"}""")
+        (OneOfPartialMapping2Dto(foo = "def") as OneOfPartialMappingDto).test(expectedString = """{"objectType":"OneOfPartialMapping2","foo":"def"}""")
+    }
+
+    @Test
+    @OptIn(ExperimentalSerializationApi::class)
+    fun `test oneOf with discriminator mapping to the target of an alias variant`() {
+        (OneOfAliasTargetMapping1Dto(bar = "abc") as OneOfAliasTargetMappingDto).test(expectedString = """{"objectType":"target1","bar":"abc"}""")
+        (OneOfAliasTargetMapping2Dto(foo = "def") as OneOfAliasTargetMappingDto).test(expectedString = """{"objectType":"target2","foo":"def"}""")
     }
 
     @Test
