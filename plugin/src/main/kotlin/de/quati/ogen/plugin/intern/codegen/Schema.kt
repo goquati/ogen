@@ -131,16 +131,15 @@ internal fun Component.Schema.getTypeName(
 }
 
 /**
- * The class this composition generates, merging the properties of its members; null if it can't be one. [visited] are
- * the compositions on the way here, whose members include this one: a composition that includes itself is an error.
+ * The class this composition generates, merging the properties of its members; null if it can't be one. [path] are the
+ * schemas on the way here, aliases included, ending with this one: a composition that includes itself is an error.
  */
 context(c: CodeGenContext)
 private fun Component.Schema.Composed.toObjOrNull(
-    visited: List<ComponentName.Schema> = emptyList(),
+    path: List<ComponentName.Schema> = listOf(name),
 ): Component.Schema.Obj? {
-    val path = visited + name
-    require(name !in visited) {
-        val cycle = path.drop(visited.indexOf(name))
+    require(name !in path.dropLast(1)) {
+        val cycle = path.drop(path.indexOf(name))
         val keywords = cycle.dropLast(1).mapNotNull { (c.allSchemas[it] as? Component.Schema.Composed)?.type }
             .distinct().joinToString(" and ") { it.keyword }
         "Schema '$name' includes itself via $keywords: ${cycle.joinToString(" -> ")}"
@@ -149,7 +148,7 @@ private fun Component.Schema.Composed.toObjOrNull(
         when (schema) {
             is Component.Schema.Ref -> when (val refSchema = c.allSchemas[schema.resolveAlias().name]) {
                 is Component.Schema.Obj -> refSchema
-                is Component.Schema.Composed -> refSchema.toObjOrNull(visited = path)
+                is Component.Schema.Composed -> refSchema.toObjOrNull(path = path + schema.aliasChain().map { it.name })
                 else -> null
             }
 

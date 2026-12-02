@@ -503,7 +503,7 @@ public open class SpecsConfigBuilder {
                 /** Compositions no value can match. */
                 public var compositionTypes: Severity by rule(ValidatorRule.CompositionTypes)
 
-                /** Schemas that include themselves through `$ref`, `allOf`, `anyOf` or `oneOf`, directly or through others. */
+                /** Schemas that include themselves through `$ref`, `allOf` or `anyOf`, directly or through others. */
                 public var schemaCycles: Severity by rule(ValidatorRule.SchemaCycles)
 
                 // Warnings by default.

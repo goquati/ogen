@@ -11,9 +11,12 @@ class TestSchemaCycleCheck {
                 "schema 'SelfExtending' includes itself via allOf: SelfExtending -> SelfExtending",
                 "schema 'First' includes itself via allOf: First -> Second -> First",
                 "schema 'SelfChoosing' includes itself via anyOf: SelfChoosing -> SelfChoosing",
-                "schema 'OneOfSelf' includes itself via oneOf: OneOfSelf -> OneOfSelf",
                 "schema 'Nested' includes itself via anyOf: Nested -> Nested",
                 "schema 'Alias' includes itself via allOf: Alias -> Aliased -> Alias",
+                "schema 'Escaped' includes itself via allOf: Escaped -> EscapedBack -> Escaped",
+                "schema 'Mutual' includes itself via allOf: Mutual -> MutualSelf -> Mutual",
+                "schema 'MutualSelf' includes itself via allOf: MutualSelf -> MutualSelf",
+                "schema 'BothKeywords' includes itself via allOf: BothKeywords -> BothKeywords",
                 "schema 'RefOne' includes itself via \$ref: RefOne -> RefTwo -> RefOne",
             )
         )
@@ -23,5 +26,10 @@ class TestSchemaCycleCheck {
     @Test
     fun testOtherChecksStopAtCycles() {
         assertEquals(emptyList(), undefinedRequiredPropertyErrors(parsedSpec("schema-cycles")))
+    }
+
+    @Test
+    fun testPolymorphismIsNoCycle() {
+        assertPasses("schema-cycles-polymorphism", ::schemaCycleErrors)
     }
 }
