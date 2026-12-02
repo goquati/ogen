@@ -9,6 +9,9 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 rootProject.name = "tests"
+include("export-api")
+include("export-client")
+include("export-server")
 include("models-kmp")
 include("models-v30")
 include("models-v31")

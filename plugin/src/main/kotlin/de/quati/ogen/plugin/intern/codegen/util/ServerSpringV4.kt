@@ -5,6 +5,7 @@ import com.squareup.kotlinpoet.KModifier
 import de.quati.kotlin.util.poet.dsl.addClass
 import de.quati.kotlin.util.poet.dsl.addCode
 import de.quati.kotlin.util.poet.dsl.addFunction
+import de.quati.ogen.plugin.intern.OutputSink
 import de.quati.ogen.plugin.intern.codegen.GlobalGenContext
 import de.quati.ogen.plugin.intern.codegen.Poet
 import de.quati.ogen.plugin.intern.model.Type
@@ -12,9 +13,9 @@ import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 import de.quati.ogen.plugin.intern.tasks.Generator
 
 context(c: GlobalGenContext)
-internal fun Generator.syncServerSpringV4Utils() {
+internal fun Generator.syncServerSpringV4Utils(sink: OutputSink) {
     if (!c.specConfigs.hasGeneratorConfig<GeneratorConfig.ServerSpringV4>()) return
-    directorySync(packageName = c.utilConfig.serverSpringV4.packageName) {
+    directorySync(packageName = c.utilConfig.serverSpringV4.packageName, sink = sink) {
         sync(fileName = "OgenWebFluxConversionConfig.kt") {
             addWebFluxConversionConfig()
         }

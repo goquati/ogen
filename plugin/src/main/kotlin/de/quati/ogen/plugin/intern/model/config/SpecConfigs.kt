@@ -5,6 +5,8 @@ import de.quati.kotlin.util.poet.PackageName
 internal data class SpecConfigs(
     val specs: List<SpecConfig>,
     val util: Util,
+    /** The generators whose code goes to an export directory instead of the module's own sources. */
+    val exports: Set<Export> = emptySet(),
 ) {
     inline fun <reified T : GeneratorConfig> hasGeneratorConfig() =
         specs.any { it.generatorConfigs.any { c -> c is T } }

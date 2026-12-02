@@ -1,4 +1,5 @@
 import de.quati.ogen.plugin.SpecsConfigBuilder
+import de.quati.ogen.plugin.intern.model.config.Export
 import de.quati.ogen.plugin.intern.tasks.Generator
 import org.slf4j.LoggerFactory
 import java.nio.file.Path
@@ -20,6 +21,8 @@ class TestBeanValidation {
         val group = "de.quati.ogen.test"
         val configs = SpecsConfigBuilder().apply {
             utilPackageName("$group.gen.util")
+            // In a multiplatform module, the Spring server can only be exported (#176).
+            exportServerSpringV4 = multiplatform
             add(packageName = "$group.gen") {
                 specFile(TestBeanValidation::class.java.getResource("$spec.yaml")!!.path)
                 // Tests of generation only; some specs, such as keycloak's, have errors the validator reports.
@@ -37,7 +40,12 @@ class TestBeanValidation {
             }
         }.build()
         return TestGeneration.withTempDirectory(prefix = "test-bean-validation") { dir ->
-            Generator(rootOutputDir = dir, logger = logger, multiplatform = multiplatform).generate(configs = configs)
+            Generator(
+                rootOutputDir = dir.resolve("main"),
+                logger = logger,
+                multiplatform = multiplatform,
+                exportOutputDirs = mapOf(Export.ServerSpringV4 to dir.resolve("export")),
+            ).generate(configs = configs)
             val files = dir.walk().filter { it.toString().endsWith(".kt") }.toList()
             // Keyed by file name, so the names of all generators' files must differ
             files.groupBy { it.fileName.toString() }.filterValues { it.size > 1 }.keys

@@ -1,9 +1,16 @@
 package de.quati.ogen.plugin
 
+import de.quati.ogen.plugin.intern.OgenException
+import de.quati.ogen.plugin.intern.model.config.Export
 import de.quati.ogen.plugin.intern.tasks.Generator
 import de.quati.ogen.plugin.intern.tasks.Validator
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.AttributeContainer
+import org.gradle.api.attributes.Category
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
 import org.jetbrains.kotlin.gradle.dsl.kotlinExtension
@@ -19,18 +26,40 @@ public class OgenPlugin : Plugin<Project> {
         }
         val mainName = if (multiplatform) "commonMain" else "main"
         val genDir = project.layout.buildDirectory.dir("generated/sources/ogen/src/$mainName/kotlin")
+        // Not added to a source set of this module: another module compiles the exported code.
+        val exportDirs = Export.entries.associateWith {
+            project.layout.buildDirectory.dir("generated/sources/ogen/export/${it.dslName}/kotlin")
+        }
+        // Registered whether the module exports or not, so that an import of a module that doesn't export resolves,
+        // to nothing, and `ogenGenerate` of the importing module can report it, instead of Gradle picking another
+        // variant or failing with "no matching variant".
+        val exportElements = Export.entries.associateWith { export ->
+            project.configurations.consumable("ogenExport${export.capitalizedName}Elements") {
+                it.attributes { attributes -> attributes.exportAttributes(project, export) }
+            }
+        }
+
+        val importSources = mutableMapOf<Export, Configuration>()
 
         val ogenGenerate = project.tasks.register("ogenGenerate") { task ->
             task.notCompatibleWithConfigurationCache(CONFIGURATION_CACHE_INCOMPATIBILITY_REASON)
             task.outputs.dir(genDir)
+            exportDirs.values.forEach { task.outputs.dir(it) }
             task.outputs.upToDateWhen { false }
             task.group = TASK_GROUP
             task.doLast {
+                checkImports(configBuilder, importSources)
+                // The generator deletes the files it doesn't write, but only runs with specs.
+                if (!configBuilder.hasSpecs) {
+                    (exportDirs.values + genDir).forEach { dir -> dir.get().asFile.deleteRecursively() }
+                    return@doLast
+                }
                 val configs = configBuilder.build()
                 Generator(
                     rootOutputDir = genDir.get().asFile.toPath(),
                     logger = it.logger,
                     multiplatform = multiplatform,
+                    exportOutputDirs = exportDirs.mapValues { (_, dir) -> dir.get().asFile.toPath() },
                 ).generate(configs = configs)
             }
         }
@@ -39,19 +68,63 @@ public class OgenPlugin : Plugin<Project> {
             task.notCompatibleWithConfigurationCache(CONFIGURATION_CACHE_INCOMPATIBILITY_REASON)
             task.group = TASK_GROUP
             task.doLast {
+                if (!configBuilder.hasSpecs) return@doLast
                 val configs = configBuilder.build()
                 Validator(it.logger).validate(configs)
             }
         }
 
         project.afterEvaluate {
-            project.kotlinExtension.sourceSets.findByName(mainName)?.kotlin?.srcDir(ogenGenerate)
+            val mainSourceSet = project.kotlinExtension.sourceSets.findByName(mainName)
+            // Only the module's own code: the task's other outputs are the export directories.
+            mainSourceSet?.kotlin?.srcDir(project.files(genDir).builtBy(ogenGenerate))
+
+            configBuilder.exports.forEach { export ->
+                exportElements.getValue(export).configure { configuration ->
+                    configuration.outgoing.artifact(exportDirs.getValue(export)) { it.builtBy(ogenGenerate) }
+                }
+            }
+
+            configBuilder.imports.forEach { (export, paths) ->
+                if (export == Export.ServerSpringV4 && multiplatform) throw OgenException(
+                    "importServerSpringV4 compiles Spring code for the JVM, but '${project.path}' is a Kotlin " +
+                            "Multiplatform module. Import the server code into a JVM module."
+                )
+                val scope = project.configurations.dependencyScope("ogenImport${export.capitalizedName}").get()
+                paths.forEach { path ->
+                    project.dependencies.add(scope.name, project.dependencies.project(mapOf("path" to path)))
+                }
+                val sources = project.configurations.resolvable("ogenImport${export.capitalizedName}Sources") {
+                    it.extendsFrom(scope)
+                    it.attributes { attributes -> attributes.exportAttributes(project, export) }
+                }.get()
+                importSources[export] = sources
+                // Gradle derives the dependency on the exporting module's `ogenGenerate` from the configuration.
+                mainSourceSet?.kotlin?.srcDir(sources)
+            }
+
             // Hibernate Validator reads the constraints of list items and map values, e.g. List<@Size String>,
-            // from JVM type annotations, which the compiler only writes with this flag
-            if (configBuilder.beanValidation)
+            // from JVM type annotations, which the compiler only writes with this flag. Imported server code may
+            // have such constraints; the flag is harmless without them.
+            if (configBuilder.beanValidation || Export.ServerSpringV4 in configBuilder.imports)
                 project.tasks.withType(KotlinJvmCompile::class.java).configureEach { task ->
                     task.compilerOptions.freeCompilerArgs.add(EMIT_JVM_TYPE_ANNOTATIONS)
                 }
+        }
+    }
+
+    /** Fails if a module imports from one that doesn't export, which would otherwise import nothing silently. */
+    private fun checkImports(configBuilder: SpecsConfigBuilder, importSources: Map<Export, Configuration>) {
+        importSources.forEach { (export, sources) ->
+            val exporting = sources.incoming.artifacts.artifacts
+                .mapNotNull { (it.id.componentIdentifier as? ProjectComponentIdentifier)?.projectPath }
+                .toSet()
+            val missing = configBuilder.imports[export].orEmpty() - exporting
+            if (missing.isNotEmpty()) throw OgenException(
+                "${missing.joinToString { "'$it'" }} exports no ${export.dslName} code to import with " +
+                        "import${export.capitalizedName}: set `export${export.capitalizedName} = true` in its " +
+                        "`ogen {}`."
+            )
         }
     }
 
@@ -60,5 +133,18 @@ public class OgenPlugin : Plugin<Project> {
         private const val EMIT_JVM_TYPE_ANNOTATIONS = "-Xemit-jvm-type-annotations"
         private const val CONFIGURATION_CACHE_INCOMPATIBILITY_REASON =
             "ogen tasks capture Swagger model types incompatible with configuration cache serialization"
+
+        /**
+         * Which export a configuration carries. Internal to ogen and may change between versions, so the exporting
+         * and the importing module need the same ogen version.
+         */
+        private val EXPORT_ATTRIBUTE = Attribute.of("de.quati.ogen.export", String::class.java)
+        private const val EXPORT_CATEGORY = "de.quati.ogen.export"
+
+        private fun AttributeContainer.exportAttributes(project: Project, export: Export) {
+            // A category of its own, so that no library variant of the module matches an import.
+            attribute(Category.CATEGORY_ATTRIBUTE, project.objects.named(Category::class.java, EXPORT_CATEGORY))
+            attribute(EXPORT_ATTRIBUTE, export.dslName)
+        }
     }
 }
