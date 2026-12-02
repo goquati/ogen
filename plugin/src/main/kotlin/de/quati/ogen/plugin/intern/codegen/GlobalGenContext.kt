@@ -24,6 +24,9 @@ internal class GlobalGenContext(
     fun buildSerializerTypeSpec() = serializerTypeSpecBuilder.build()
     private val serializers = mutableMapOf<Type, String>()
 
+    /** Whether a helper serializer was registered, i.e. whether `Serializer` has any content. */
+    val hasSerializers get() = serializers.isNotEmpty()
+
     context(_: CodeGenContext)
     fun registerSerializer(
         register: Boolean,
