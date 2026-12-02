@@ -222,6 +222,7 @@ for all. A typical setup has three modules:
 - `:api` (multiplatform or JVM): the models, for all of its targets. It exports the Spring server and the Ktor client.
 - `:backend` (JVM, Spring Boot): compiles the exported server code against the models of `:api`.
 - `:client` (multiplatform or JVM): compiles the exported client code, without Spring or Ktor ending up in `:api`.
+  A multiplatform `:client` needs a multiplatform `:api` with its targets.
 
 ```kotlin
 // api/build.gradle.kts
@@ -254,17 +255,19 @@ ogen {
   `:api`.
 - `importServerSpringV4(project(":api"))` and `importClientKtor(project(":api"))` add the exported code to the main
   source set (`commonMain` in a multiplatform module); the Spring server can only be imported into a JVM module. A
-  module may import and also generate code of its own with `add(...)`. The importing module needs the libraries the
-  code uses (Spring, Ktor, `de.quati.ogen:client-ktor`), and the same ogen version as `:api`.
+  module may import from several modules, and also generate code of its own with `add(...)`. The importing module
+  needs the libraries the code uses (Spring, Ktor, `de.quati.ogen:client-ktor`), and the same ogen version as `:api`.
+- Every module that generates code needs its own `utilPackageName`, also each `:api` of a split: the util classes of
+  all of them end up in one application.
 - All settings, server and client ones included, are made in `:api`.
 - In a multiplatform module, `serverSpringV4` requires `exportServerSpringV4 = true`: Spring code doesn't compile in
   `commonMain`.
 
-Exports work within one Gradle build (and composite builds). If the models come from a published library instead,
-configure the same spec and package name in the other module with `model { skipGeneration = true }`, so that its code
-refers to the shared models without generating them again. Every setting that shapes the models must then be the same
-in both modules: type and schema mappings, `postfix`, `beanValidation` and the `operationIdGenerator`. Give each
-module its own `utilPackageName`.
+Exports only work between modules of the same Gradle build, not across included builds. If the models come from
+another build or a published library instead, configure the same spec and package name in the other module with
+`model { skipGeneration = true }`, so that its code refers to the shared models without generating them again. Every
+setting that shapes the models must then be the same in both modules: type and schema mappings, `postfix`,
+`beanValidation` and the `operationIdGenerator`.
 
 ## Documentation
 

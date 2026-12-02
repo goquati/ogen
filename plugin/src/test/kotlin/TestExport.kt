@@ -125,6 +125,14 @@ class TestExport {
     }
 
     @Test
+    fun `the server utils' bean is named after their package`() {
+        val output = generate(configure = { exportServerSpringV4 = true }) { model(); serverSpringV4() }
+        val config = output.exports.getValue(Export.ServerSpringV4).files
+            .getValue("x/util/server/spring/OgenWebFluxConversionConfig.kt")
+        assertTrue("@Configuration(\"x.util.server.spring.OgenWebFluxConversionConfig\")" in config, config)
+    }
+
+    @Test
     fun `the server in a multiplatform module needs the export`() {
         val e = assertFailsWith<OgenException> { generate(multiplatform = true) { model(); serverSpringV4() } }
         assertTrue("exportServerSpringV4 = true" in e.message!!, e.message)

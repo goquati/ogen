@@ -1,7 +1,8 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
-// Compiles the Spring server code export-api exports (#176), without specs of its own.
+// Compiles the Spring server code export-api exports (#176), next to server code of its own: two
+// OgenWebFluxConversionConfig beans in one application.
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.serialization)
@@ -23,6 +24,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webflux")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation(libs.bundles.kotlinx.coroutine)
+    implementation(libs.bundles.kotlinx.serialization)
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(kotlin("test"))
@@ -42,6 +44,13 @@ kotlin {
 
 ogen {
     importServerSpringV4(project(":export-api"))
+    // Its own util package: export-api's util classes are in the same application.
+    utilPackageName("$group.exportserver.gen.util")
+    add(packageName = "$group.exportserver.gen") {
+        specFile("$projectDir/status.yaml")
+        model {}
+        serverSpringV4 {}
+    }
 }
 
 tasks.test {

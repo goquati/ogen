@@ -30,15 +30,6 @@ public class OgenPlugin : Plugin<Project> {
         val exportDirs = Export.entries.associateWith {
             project.layout.buildDirectory.dir("generated/sources/ogen/export/${it.dslName}/kotlin")
         }
-        // Registered whether the module exports or not, so that an import of a module that doesn't export resolves,
-        // to nothing, and `ogenGenerate` of the importing module can report it, instead of Gradle picking another
-        // variant or failing with "no matching variant".
-        val exportElements = Export.entries.associateWith { export ->
-            project.configurations.consumable("ogenExport${export.capitalizedName}Elements") {
-                it.attributes { attributes -> attributes.exportAttributes(project, export) }
-            }
-        }
-
         val importSources = mutableMapOf<Export, Configuration>()
 
         val ogenGenerate = project.tasks.register("ogenGenerate") { task ->
@@ -64,6 +55,20 @@ public class OgenPlugin : Plugin<Project> {
             }
         }
 
+        // Registered whether the module exports or not, so that an import of a module that doesn't export resolves,
+        // to nothing, and `ogenGenerate` of the importing module can report it, instead of Gradle picking another
+        // variant or failing with "no matching variant". The artifact is a provider, read when an import resolves,
+        // so it doesn't matter whether the exporting or the importing module is evaluated first.
+        Export.entries.forEach { export ->
+            project.configurations.consumable("ogenExport${export.capitalizedName}Elements") { configuration ->
+                configuration.attributes { attributes -> attributes.exportAttributes(project, export) }
+                val artifacts = project.provider {
+                    if (export in configBuilder.exports) listOf(exportDirs.getValue(export).get()) else emptyList()
+                }
+                configuration.outgoing.artifacts(artifacts) { it.builtBy(ogenGenerate) }
+            }
+        }
+
         project.tasks.register("ogenValidate") { task ->
             task.notCompatibleWithConfigurationCache(CONFIGURATION_CACHE_INCOMPATIBILITY_REASON)
             task.group = TASK_GROUP
@@ -79,12 +84,6 @@ public class OgenPlugin : Plugin<Project> {
             // Only the module's own code: the task's other outputs are the export directories.
             mainSourceSet?.kotlin?.srcDir(project.files(genDir).builtBy(ogenGenerate))
 
-            configBuilder.exports.forEach { export ->
-                exportElements.getValue(export).configure { configuration ->
-                    configuration.outgoing.artifact(exportDirs.getValue(export)) { it.builtBy(ogenGenerate) }
-                }
-            }
-
             configBuilder.imports.forEach { (export, paths) ->
                 if (export == Export.ServerSpringV4 && multiplatform) throw OgenException(
                     "importServerSpringV4 compiles Spring code for the JVM, but '${project.path}' is a Kotlin " +
@@ -99,6 +98,8 @@ public class OgenPlugin : Plugin<Project> {
                     it.attributes { attributes -> attributes.exportAttributes(project, export) }
                 }.get()
                 importSources[export] = sources
+                // So that ogenGenerate can check that the exported code exists.
+                ogenGenerate.configure { it.dependsOn(sources) }
                 // Gradle derives the dependency on the exporting module's `ogenGenerate` from the configuration.
                 mainSourceSet?.kotlin?.srcDir(sources)
             }
@@ -113,18 +114,28 @@ public class OgenPlugin : Plugin<Project> {
         }
     }
 
-    /** Fails if a module imports from one that doesn't export, which would otherwise import nothing silently. */
+    /**
+     * Fails if a module imports from one that doesn't export or has nothing to export, which would otherwise import
+     * nothing silently and only show up as unresolved references.
+     */
     private fun checkImports(configBuilder: SpecsConfigBuilder, importSources: Map<Export, Configuration>) {
         importSources.forEach { (export, sources) ->
-            val exporting = sources.incoming.artifacts.artifacts
-                .mapNotNull { (it.id.componentIdentifier as? ProjectComponentIdentifier)?.projectPath }
-                .toSet()
-            val missing = configBuilder.imports[export].orEmpty() - exporting
-            if (missing.isNotEmpty()) throw OgenException(
-                "${missing.joinToString { "'$it'" }} exports no ${export.dslName} code to import with " +
-                        "import${export.capitalizedName}: set `export${export.capitalizedName} = true` in its " +
-                        "`ogen {}`."
-            )
+            val exported = sources.incoming.artifacts.artifacts
+                .mapNotNull { artifact ->
+                    val path = (artifact.id.componentIdentifier as? ProjectComponentIdentifier)?.projectPath
+                    path?.let { it to artifact.file }
+                }
+                .groupBy({ it.first }, { it.second })
+            configBuilder.imports[export].orEmpty().forEach { path ->
+                val dirs = exported[path] ?: throw OgenException(
+                    "'$path' exports no ${export.dslName} code to import with import${export.capitalizedName}: " +
+                            "set `export${export.capitalizedName} = true` in its `ogen {}`."
+                )
+                if (dirs.none { dir -> dir.walk().any { it.isFile } }) throw OgenException(
+                    "'$path' exports no ${export.dslName} code to import with import${export.capitalizedName}: " +
+                            "none of its specs has `${export.dslName} {}`."
+                )
+            }
         }
     }
 

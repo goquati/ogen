@@ -16,15 +16,21 @@ context(c: GlobalGenContext)
 internal fun Generator.syncServerSpringV4Utils(sink: OutputSink) {
     if (!c.specConfigs.hasGeneratorConfig<GeneratorConfig.ServerSpringV4>()) return
     directorySync(packageName = c.utilConfig.serverSpringV4.packageName, sink = sink) {
-        sync(fileName = "OgenWebFluxConversionConfig.kt") {
+        sync(fileName = "$WEB_FLUX_CONVERSION_CONFIG.kt") {
             addWebFluxConversionConfig()
         }
     }
 }
 
 context(c: GlobalGenContext)
-private fun FileSpec.Builder.addWebFluxConversionConfig() = addClass("OgenWebFluxConversionConfig") {
-    addAnnotation(Poet.Spring.configuration)
+private fun FileSpec.Builder.addWebFluxConversionConfig() = addClass(WEB_FLUX_CONVERSION_CONFIG) {
+    // Named after its package: an application may contain several, e.g. the server code of several modules (#176),
+    // and Spring's default bean name, the simple class name, would clash.
+    addAnnotation(
+        Poet.Spring.configuration.toBuilder()
+            .addMember("%S", "${c.utilConfig.serverSpringV4.packageName.name}.$WEB_FLUX_CONVERSION_CONFIG")
+            .build()
+    )
     addSuperinterface(Poet.Spring.WebFlux.webFluxConfigurer)
     addFunction("addFormatters") {
         addModifiers(KModifier.OVERRIDE)
@@ -41,3 +47,5 @@ private fun FileSpec.Builder.addWebFluxConversionConfig() = addClass("OgenWebFlu
         }
     }
 }
+
+private const val WEB_FLUX_CONVERSION_CONFIG = "OgenWebFluxConversionConfig"

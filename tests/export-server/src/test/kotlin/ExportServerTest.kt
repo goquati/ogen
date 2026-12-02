@@ -55,4 +55,9 @@ class ExportServerTest {
         // List<@Size(max = 3) String>: needs the JVM type annotations the importing module compiles with
         fetchLabels("/invoices/inv-1?labels=a,abcd", expectedStatus = 400)
     }
+
+    @Test
+    fun `own server code next to the imported`() {
+        fetchLabels("/status", expectedStatus = 200) shouldBe """{"state":"up"}"""
+    }
 }
