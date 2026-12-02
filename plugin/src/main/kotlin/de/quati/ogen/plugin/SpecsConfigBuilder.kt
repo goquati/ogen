@@ -3,6 +3,7 @@ package de.quati.ogen.plugin
 import com.squareup.kotlinpoet.ClassName
 import de.quati.kotlin.util.poet.PackageName
 import de.quati.ogen.plugin.intern.model.ComponentName
+import de.quati.ogen.plugin.intern.model.config.Export
 import de.quati.ogen.plugin.intern.model.config.SpecConfigs
 import de.quati.ogen.plugin.intern.model.Type
 import de.quati.ogen.plugin.intern.model.TypeWithFormat
@@ -12,6 +13,7 @@ import de.quati.ogen.plugin.intern.model.config.SpecConfig
 import de.quati.ogen.plugin.intern.buildMergedSpec
 import de.quati.ogen.plugin.intern.oas.OasParser
 import de.quati.ogen.plugin.intern.oas.OasParseResult
+import org.gradle.api.Project
 import java.net.URI
 import de.quati.ogen.plugin.intern.oas.load.ResourceLoader
 import kotlin.collections.mutableMapOf
@@ -38,12 +40,59 @@ public open class SpecsConfigBuilder {
     internal val beanValidation: Boolean
         get() = specs.any { it.beanValidation }
 
+    /** Whether there is anything to generate; a module may only import code exported by others. */
+    internal val hasSpecs: Boolean get() = specs.isNotEmpty()
+
+    /**
+     * Writes the Spring server code of all specs, with the Spring server utils, to an export directory instead of
+     * this module's sources. This module doesn't compile it; another (JVM) module of the build does, with
+     * `importServerSpringV4(project(":this-module"))`. So the server code is generated with the same settings as
+     * the models here, without the Spring code ending up in this module's artifacts. Required for `serverSpringV4`
+     * in a Kotlin Multiplatform module.
+     */
+    public var exportServerSpringV4: Boolean = false
+
+    /**
+     * Writes the Ktor client code of all specs to an export directory instead of this module's sources; another
+     * module of the build compiles it, with `importClientKtor(project(":this-module"))`. So this module, e.g. one
+     * with the models shared with a Spring server, doesn't depend on Ktor.
+     */
+    public var exportClientKtor: Boolean = false
+
+    internal val exports: Set<Export>
+        get() = buildSet {
+            if (exportServerSpringV4) add(Export.ServerSpringV4)
+            if (exportClientKtor) add(Export.ClientKtor)
+        }
+
+    /** The project paths each export is imported from. */
+    internal val imports: MutableMap<Export, MutableSet<String>> = linkedMapOf()
+
+    /**
+     * Compiles the Spring server code that [project] exports (`exportServerSpringV4 = true` there) in this module, a
+     * JVM module that depends on [project]'s models. Only [project]'s path is used. Both modules need the same ogen
+     * version.
+     */
+    public fun importServerSpringV4(project: Project): SpecsConfigBuilder = import(Export.ServerSpringV4, project)
+
+    /**
+     * Compiles the Ktor client code that [project] exports (`exportClientKtor = true` there) in this module, which
+     * depends on [project]'s models: into `commonMain` in a multiplatform module, else into `main`. Only [project]'s
+     * path is used. Both modules need the same ogen version.
+     */
+    public fun importClientKtor(project: Project): SpecsConfigBuilder = import(Export.ClientKtor, project)
+
+    private fun import(export: Export, project: Project) = apply {
+        imports.getOrPut(export) { linkedSetOf() } += project.path
+    }
+
     internal fun build() = SpecConfigs(
         // The same instances on every call, so that the tasks share each spec's parse result.
         specs = specs.toList(),
         util = SpecConfigs.Util(
             packageName = utilPackageName ?: error("utilPackageName is required"),
         ),
+        exports = exports,
     )
 
     public fun add(

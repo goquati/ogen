@@ -1,0 +1,102 @@
+openapi: 3.1.0
+info:
+  title: billing
+  description: Exports its Spring server and Ktor client code to other modules (#176).
+  version: 1.0.0
+tags:
+  - name: invoices
+    description: Invoices.
+paths:
+  # No operationIds: the names of the operations and their inline schemas come from the operationIdGenerator, which
+  # the importing modules don't repeat.
+  /invoices:
+    post:
+      tags:
+        - invoices
+      summary: Create an invoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - customerId
+                - items
+              properties:
+                customerId:
+                  $ref: '#/components/schemas/CustomerId'
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    maxLength: 10
+      responses:
+        '201':
+          description: The created invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+  /invoices/{invoiceId}:
+    get:
+      tags:
+        - invoices
+      summary: Get an invoice's labels
+      parameters:
+        - name: invoiceId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 3
+        - name: labels
+          in: query
+          description: Labels of at most three characters each.
+          schema:
+            type: array
+            items:
+              type: string
+              maxLength: 3
+      responses:
+        '200':
+          description: The invoice's labels.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - invoiceId
+                  - labels
+                properties:
+                  invoiceId:
+                    type: string
+                  labels:
+                    type: array
+                    items:
+                      type: string
+components:
+  schemas:
+    CustomerId:
+      type: string
+      format: uuid
+    Invoice:
+      type: object
+      required:
+        - id
+        - customerId
+        - items
+        - createdAt
+      properties:
+        id:
+          type: string
+        customerId:
+          $ref: '#/components/schemas/CustomerId'
+        items:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time

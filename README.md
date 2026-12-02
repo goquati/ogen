@@ -18,7 +18,8 @@ in the browser, so the spec never leaves your machine; *Copy* gives the configur
 
 - **Type-safe Models**: Kotlin data classes and enums with
   [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) support.
-- **Shared Models**: models can be generated in a separate Gradle module, shared between server and client.
+- **Shared Models**: models are generated in one Gradle module, the server and client code exported to the modules
+  that compile them.
 - **Advanced OpenAPI Support**: OpenAPI 3.0, 3.1 and 3.2, including `oneOf` (via sealed interfaces), `allOf`,
   `anyOf`, and complex nested schemas.
 - **Kotlin Multiplatform**: generates code into the appropriate source sets of KMP projects.
@@ -214,32 +215,59 @@ ogen {
 
 ### Shared Models
 
-To share the models between modules, e.g. a server and a client module, generate them in one module and let the
-others depend on it. The other modules configure the same spec and package name with
-`model { skipGeneration = true }`, so that their code refers to the shared models without generating them again.
-Type and schema mappings and `beanValidation` must be the same in every module. Give each module its own
-`utilPackageName`, as each generates its own utility code.
+To share the models between modules, generate everything in one module, e.g. `:api`, and export the server and client
+code that other modules compile. `:api` then holds only the models, and they are generated with one configuration
+for all. A typical setup has three modules:
+
+- `:api` (multiplatform or JVM): the models, for all of its targets. It exports the Spring server and the Ktor client.
+- `:backend` (JVM, Spring Boot): compiles the exported server code against the models of `:api`.
+- `:client` (multiplatform or JVM): compiles the exported client code, without Spring or Ktor ending up in `:api`.
+  A multiplatform `:client` needs a multiplatform `:api` with its targets.
 
 ```kotlin
-// api-models/build.gradle.kts
+// api/build.gradle.kts
 ogen {
     utilPackageName("com.example.api.gen.util")
+    exportServerSpringV4 = true
+    exportClientKtor = true
     add(packageName = "com.example.api.gen") {
         specFile("$rootDir/specs/api.yaml")
         model {}
+        serverSpringV4 {}
+        clientKtor {}
     }
 }
 
-// server/build.gradle.kts, with implementation(project(":api-models"))
+// backend/build.gradle.kts, with implementation(project(":api"))
 ogen {
-    utilPackageName("com.example.server.gen.util")
-    add(packageName = "com.example.api.gen") {
-        specFile("$rootDir/specs/api.yaml")
-        model { skipGeneration = true }
-        serverSpringV4 {}
-    }
+    importServerSpringV4(project(":api"))
+}
+
+// client/build.gradle.kts, with implementation(project(":api")) (in commonMain if multiplatform)
+ogen {
+    importClientKtor(project(":api"))
 }
 ```
+
+- `exportServerSpringV4 = true` writes the Spring code of all specs, with the Spring server utils, to
+  `build/generated/sources/ogen/export/serverSpringV4`, which `:api` doesn't compile; `exportClientKtor = true` does
+  the same for the Ktor client. The models stay in `:api`. To split the server or client code by service, split
+  `:api`.
+- `importServerSpringV4(project(":api"))` and `importClientKtor(project(":api"))` add the exported code to the main
+  source set (`commonMain` in a multiplatform module); the Spring server can only be imported into a JVM module. A
+  module may import from several modules, and also generate code of its own with `add(...)`. The importing module
+  needs the libraries the code uses (Spring, Ktor, `de.quati.ogen:client-ktor`), and the same ogen version as `:api`.
+- Every module that generates code needs its own `utilPackageName`, also each `:api` of a split: the util classes of
+  all of them end up in one application.
+- All settings, server and client ones included, are made in `:api`.
+- In a multiplatform module, `serverSpringV4` requires `exportServerSpringV4 = true`: Spring code doesn't compile in
+  `commonMain`.
+
+Exports only work between modules of the same Gradle build, not across included builds. If the models come from
+another build or a published library instead, configure the same spec and package name in the other module with
+`model { skipGeneration = true }`, so that its code refers to the shared models without generating them again. Every
+setting that shapes the models must then be the same in both modules: type and schema mappings, `postfix`,
+`beanValidation` and the `operationIdGenerator`.
 
 ## Documentation
 

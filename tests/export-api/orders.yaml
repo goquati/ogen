@@ -1,0 +1,37 @@
+openapi: 3.1.0
+info:
+  title: orders
+  description: Models and an exported Ktor client, no server (#176).
+  version: 1.0.0
+tags:
+  - name: orders
+    description: Orders.
+paths:
+  /orders:
+    get:
+      tags:
+        - orders
+      operationId: getOrders
+      summary: List orders
+      responses:
+        '200':
+          description: The orders.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+components:
+  schemas:
+    Order:
+      type: object
+      required:
+        - id
+        - amount
+      properties:
+        id:
+          type: string
+        amount:
+          type: integer
+          format: int64

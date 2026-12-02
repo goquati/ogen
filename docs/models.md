@@ -122,8 +122,9 @@ alternative.
 `beanValidation = true` in a spec's `add {}` block annotates the model properties with the Jakarta Bean Validation
 constraints of their schemas, and the Spring controller parameters too; request bodies get `@Valid`. Spring then
 answers invalid requests with `400 Bad Request`. Generators without validation, such as `clientKtor`, ignore it. If the
-models are generated in another module (`model { skipGeneration = true }`, see
-[Shared models](../README.md#shared-models)), set `beanValidation` on the spec in both modules.
+server code is exported to another module (see [Shared models](../README.md#shared-models)), that module compiles it
+with the flag the constraints of list items need; with `model { skipGeneration = true }` instead, set
+`beanValidation` on the spec in both modules.
 
 The annotations are those of Jakarta (`jakarta.validation:jakarta.validation-api`); the Spring server needs
 `spring-boot-starter-validation`. Models in multiplatform common code use those of `de.quati.ogen.core.validation`
