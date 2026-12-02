@@ -109,4 +109,16 @@ class TestGeneration {
             e.message,
         )
     }
+
+    @Test
+    fun testAllOfCycleDirect() {
+        val e = assertFailsWith<IllegalArgumentException> { testClientGenSpec("allof-cycle-direct") }
+        assertEquals("Schema 'SelfExtending' includes itself via allOf: SelfExtending -> SelfExtending", e.message)
+    }
+
+    @Test
+    fun testAllOfCycleIndirect() {
+        val e = assertFailsWith<IllegalArgumentException> { testClientGenSpec("allof-cycle-indirect") }
+        assertEquals("Schema 'First' includes itself via allOf and anyOf: First -> Second -> First", e.message)
+    }
 }

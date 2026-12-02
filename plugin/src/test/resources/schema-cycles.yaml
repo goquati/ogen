@@ -1,0 +1,78 @@
+openapi: 3.0.3
+info:
+  title: Composition cycles
+  description: Schemas that include themselves through $ref, allOf, anyOf or oneOf, directly or through others (#163).
+  version: 1.0.0
+
+paths: {}
+
+components:
+  schemas:
+    SelfExtending:
+      allOf:
+        - $ref: '#/components/schemas/SelfExtending'
+        - type: object
+          required: [value]
+          properties:
+            value: { type: string }
+    # Leads into the cycle of First and Second without being part of it: not reported on its own.
+    Leader:
+      allOf:
+        - $ref: '#/components/schemas/First'
+        - type: object
+          properties:
+            lead: { type: string }
+    First:
+      allOf:
+        - $ref: '#/components/schemas/Second'
+        - type: object
+          properties:
+            first: { type: string }
+    Second:
+      allOf:
+        - $ref: '#/components/schemas/First'
+        - type: object
+          properties:
+            second: { type: string }
+    SelfChoosing:
+      anyOf:
+        - $ref: '#/components/schemas/SelfChoosing'
+        - type: string
+    OneOfSelf:
+      oneOf:
+        - $ref: '#/components/schemas/OneOfSelf'
+        - type: string
+    # The reference sits in an inline member.
+    Nested:
+      allOf:
+        - anyOf:
+            - $ref: '#/components/schemas/Nested'
+            - type: string
+        - type: object
+    # Through an alias: the cycle names the alias too, the keywords only the compositions.
+    Alias:
+      $ref: '#/components/schemas/Aliased'
+    Aliased:
+      allOf:
+        - $ref: '#/components/schemas/Alias'
+        - type: object
+    # References alone.
+    RefOne:
+      $ref: '#/components/schemas/RefTwo'
+    RefTwo:
+      $ref: '#/components/schemas/RefOne'
+    # Recursive types, not cycles: the reference is in a property or the items.
+    Node:
+      type: object
+      properties:
+        value: { type: string }
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Node'
+    Linked:
+      allOf:
+        - type: object
+          properties:
+            next:
+              $ref: '#/components/schemas/Linked'

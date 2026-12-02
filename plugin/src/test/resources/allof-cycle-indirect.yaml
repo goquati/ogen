@@ -1,0 +1,21 @@
+openapi: 3.0.3
+info:
+  title: allOf cycle, indirect
+  version: 1.0.0
+
+paths: {}
+
+components:
+  schemas:
+    First:
+      allOf:
+        - $ref: '#/components/schemas/Second'
+        - type: object
+          properties:
+            first: { type: string }
+    Second:
+      anyOf:
+        - $ref: '#/components/schemas/First'
+        - type: object
+          properties:
+            second: { type: string }

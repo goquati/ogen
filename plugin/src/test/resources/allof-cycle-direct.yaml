@@ -1,0 +1,15 @@
+openapi: 3.0.3
+info:
+  title: allOf cycle, direct
+  version: 1.0.0
+
+paths: {}
+
+components:
+  schemas:
+    SelfExtending:
+      allOf:
+        - $ref: '#/components/schemas/SelfExtending'
+        - type: object
+          properties:
+            value: { type: string }
