@@ -14,6 +14,19 @@ import de.quati.ogen.plugin.intern.oas.model.MediaType
 import de.quati.ogen.plugin.intern.oas.model.Parameter
 import de.quati.ogen.plugin.intern.oas.model.RefOr
 import de.quati.ogen.plugin.intern.oas.model.Schema
+import de.quati.ogen.plugin.intern.parsing.ParsedOneOf
+
+/** The spec's version and its component schemas as read: what following aliases needs, before and without parsing. */
+internal interface RawSchemaContext {
+    val version: Spec.Version
+
+    /** The schema a reference to `components/schemas` names, as read; null if there is none. */
+    fun rawSchema(ref: RefString.Schema): Schema?
+}
+
+internal class RawSchemas(override val version: Spec.Version, private val schemas: Map<String, Schema>) : RawSchemaContext {
+    override fun rawSchema(ref: RefString.Schema): Schema? = ref.componentName?.let(schemas::get)
+}
 
 internal class ParserContext(
     override val version: Spec.Version,
@@ -27,10 +40,12 @@ internal class ParserContext(
     private val parameters: Map<String, RefOr<Parameter>> = emptyMap(),
     /** `components/schemas` as read, to follow aliases before the components are parsed. */
     private val rawSchemas: Map<String, Schema> = emptyMap(),
-) : SpecInfoContext {
-
-    /** The schema a reference to `components/schemas` names, as read; null if there is none. */
-    fun rawSchema(ref: RefString.Schema): Schema? = ref.componentName?.let(rawSchemas::get)
+    /**
+     * `oneOf`s with a discriminator (compared by identity) that stay untyped though they may be typed on their own:
+     * their tags conflict with another's, see `tagConflicts`.
+     */
+    val conflictingOneOfs: Set<Schema.Obj> = emptySet(),
+) : SpecInfoContext, RawSchemaContext by RawSchemas(version, rawSchemas) {
 
     /** The parameter a reference to `components/parameters` names, following references; null if there is none. */
     fun resolveParameter(ref: String): Parameter? {
@@ -67,6 +82,13 @@ internal class ParserContext(
     private val generatedOperationIds = mutableSetOf<GeneratedOperationId>()
     private val multipartBodySchemas = mutableSetOf<ComponentName.Schema>()
     private val schemaAliases = mutableMapOf<ComponentName.Schema, Component.Schema.Ref>()
+    private val parsedOneOfs = mutableListOf<ParsedOneOf>()
+
+    /** Every `oneOf` with a discriminator parsed so far, in order, with what it becomes on its own. */
+    fun getParsedOneOfs() = parsedOneOfs.toList()
+    fun addParsedOneOf(oneOf: ParsedOneOf) {
+        parsedOneOfs += oneOf
+    }
 
     private data class GeneratedOperationId(
         val id: OperationName,

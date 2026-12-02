@@ -1,6 +1,5 @@
 package de.quati.ogen.plugin.intern.codegen
 
-import de.quati.kotlin.util.associateNotNull
 import de.quati.kotlin.util.groupByNotNull
 import de.quati.kotlin.util.poet.PackageName
 import de.quati.ogen.plugin.intern.model.Component
@@ -28,26 +27,20 @@ internal class CodeGenContext(
     val enumSchemas = allSchemas.values.filterIsInstance<Component.Schema.EnumString>().toSet()
 
     init {
-        val invalidSealedInterfaces = mutableSetOf<Component.Schema.SealedInterface>()
+        // The parser leaves untyped every sealed interface whose tags disagree with another's for the same class.
         discriminatorInfoMap = allSchemas.values
             .filterIsInstance<Component.Schema.SealedInterface>()
-            .flatMap { si -> si.schemas.map { it.value.resolveAlias().name to si } }
-            .groupBy({ it.first }, { it.second })
-            .entries.associateNotNull { (schemaName, interfaces) ->
-                val discriminator = interfaces.map { it.discriminatorName }.distinct().singleOrNull()
-                val name = interfaces.mapNotNull {
-                    it.schemas.entries.firstOrNull { (_, schema) -> schema.resolveAlias().name == schemaName }?.key
-                }.distinct().singleOrNull()
-                if (name == null || discriminator == null) {
-                    invalidSealedInterfaces.addAll(interfaces)
-                    return@associateNotNull null
-                }
-                schemaName to ElementDiscriminatorInfo(
+            .flatMap { si -> si.schemas.map { (tag, schema) -> Triple(schema.resolveAlias().name, tag, si) } }
+            .groupBy { it.first }
+            .mapValues { (schemaName, uses) ->
+                val tag = uses.map { it.second }.distinct().singleOrNull()
+                val discriminator = uses.map { it.third.discriminatorName }.distinct().singleOrNull()
+                check(tag != null && discriminator != null) { "Sealed interfaces disagree on the tag of '$schemaName'" }
+                ElementDiscriminatorInfo(
                     discriminatorName = discriminator,
-                    elementName = name,
-                    interfaces = interfaces,
+                    elementName = tag,
+                    interfaces = uses.map { it.third }.distinct(),
                 )
             }
-            .filterValues { it.interfaces.intersect(invalidSealedInterfaces).isEmpty() }
     }
 }

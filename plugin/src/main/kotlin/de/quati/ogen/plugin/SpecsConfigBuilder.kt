@@ -539,6 +539,12 @@ public open class SpecsConfigBuilder {
                 public var sameKotlinNames: Severity by rule(ValidatorRule.SameKotlinNames)
 
                 /**
+                 * `oneOf`s with a discriminator that become an untyped value (`JsonElement`) instead of a sealed
+                 * interface, because their tags are unclear or disagree with another `oneOf`'s for the same schema.
+                 */
+                public var untypedDiscriminators: Severity by rule(ValidatorRule.UntypedDiscriminators)
+
+                /**
                  * Examples their schema doesn't allow: of schemas, parameters, headers, and JSON media types. Not
                  * checked: an Example Object's `externalValue`, and examples of other media types such as XML.
                  */

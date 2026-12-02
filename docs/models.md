@@ -114,8 +114,17 @@ sealed interface PetDto
 
 When the tags are unclear, the `oneOf` is an untyped value (`JsonElement`) instead: an alternative that is no
 reference, a mapping entry for a schema that is no alternative, two keys for one alternative, two alternatives for one
-schema, or two alternatives with the same tag. A `oneOf` without a discriminator is untyped unless it has a single
-alternative.
+schema, or two alternatives with the same tag. A class has one `@SerialName` and one discriminator property, so
+`oneOf`s that share a schema must agree on its tag and on `propertyName`; if they don't, all of them are untyped:
+
+```yaml
+A: {oneOf: [{$ref: '#/components/schemas/DogAlias'}], discriminator: {propertyName: kind}}  # tags Dog 'DogAlias'
+B: {oneOf: [{$ref: '#/components/schemas/Dog'}], discriminator: {propertyName: kind}}       # tags Dog 'Dog'
+DogAlias: {$ref: '#/components/schemas/Dog'}
+```
+
+The validator's rule `untypedDiscriminators` reports each such `oneOf` with the reason. A `oneOf` without a
+discriminator is untyped unless it has a single alternative.
 
 ## Bean Validation
 
