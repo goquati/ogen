@@ -1,0 +1,127 @@
+openapi: 3.0.3
+info:
+  title: Composition cycles
+  description: Schemas that include themselves through $ref, allOf or anyOf, directly or through others (#163).
+  version: 1.0.0
+
+paths: {}
+
+components:
+  schemas:
+    SelfExtending:
+      allOf:
+        - $ref: '#/components/schemas/SelfExtending'
+        - type: object
+          required: [value]
+          properties:
+            value: { type: string }
+    # Leads into the cycle of First and Second without being part of it: not reported on its own.
+    Leader:
+      allOf:
+        - $ref: '#/components/schemas/First'
+        - type: object
+          properties:
+            lead: { type: string }
+    First:
+      allOf:
+        - $ref: '#/components/schemas/Second'
+        - type: object
+          properties:
+            first: { type: string }
+    Second:
+      allOf:
+        - $ref: '#/components/schemas/First'
+        - type: object
+          properties:
+            second: { type: string }
+    SelfChoosing:
+      anyOf:
+        - $ref: '#/components/schemas/SelfChoosing'
+        - type: string
+    # The reference sits in an inline member.
+    Nested:
+      allOf:
+        - anyOf:
+            - $ref: '#/components/schemas/Nested'
+            - type: string
+        - type: object
+    # Through an alias: the cycle names the alias too, the keywords only the compositions.
+    Alias:
+      $ref: '#/components/schemas/Aliased'
+    Aliased:
+      allOf:
+        - $ref: '#/components/schemas/Alias'
+        - type: object
+    # A reference with an escaped name.
+    Escaped:
+      allOf:
+        - $ref: '#/components/schemas/%45scapedBack'
+        - type: object
+    EscapedBack:
+      allOf:
+        - $ref: '#/components/schemas/Escaped'
+        - type: object
+    # Two cycles that share their components: Mutual -> MutualSelf -> Mutual and MutualSelf -> MutualSelf.
+    Mutual:
+      allOf:
+        - $ref: '#/components/schemas/MutualSelf'
+        - type: object
+    MutualSelf:
+      allOf:
+        - $ref: '#/components/schemas/Mutual'
+        - $ref: '#/components/schemas/MutualSelf'
+    # Included through allOf and anyOf: allOf is named.
+    BothKeywords:
+      allOf:
+        - $ref: '#/components/schemas/BothKeywords'
+        - type: object
+      anyOf:
+        - $ref: '#/components/schemas/BothKeywords'
+        - type: object
+    # References alone.
+    RefOne:
+      $ref: '#/components/schemas/RefTwo'
+    RefTwo:
+      $ref: '#/components/schemas/RefOne'
+    # Polymorphism, not cycles: a parent lists its subtypes, which extend it.
+    Pet:
+      oneOf:
+        - $ref: '#/components/schemas/Cat'
+      discriminator:
+        propertyName: kind
+    Cat:
+      allOf:
+        - $ref: '#/components/schemas/Pet'
+        - type: object
+          properties:
+            kind: { type: string }
+    Vehicle:
+      anyOf:
+        - $ref: '#/components/schemas/Car'
+      discriminator:
+        propertyName: kind
+    Car:
+      allOf:
+        - $ref: '#/components/schemas/Vehicle'
+        - type: object
+          properties:
+            kind: { type: string }
+    OneOfSelf:
+      oneOf:
+        - $ref: '#/components/schemas/OneOfSelf'
+        - type: string
+    # Recursive types, not cycles: the reference is in a property or the items.
+    Node:
+      type: object
+      properties:
+        value: { type: string }
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/Node'
+    Linked:
+      allOf:
+        - type: object
+          properties:
+            next:
+              $ref: '#/components/schemas/Linked'

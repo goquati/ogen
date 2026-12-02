@@ -102,10 +102,3 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Node'
-    SelfExtending:
-      allOf:
-        - $ref: '#/components/schemas/SelfExtending'
-        - type: object
-          required: [value]
-          properties:
-            value: { type: string }

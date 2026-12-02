@@ -1,0 +1,17 @@
+openapi: 3.0.3
+info:
+  title: allOf cycle through an alias
+  version: 1.0.0
+
+paths: {}
+
+components:
+  schemas:
+    Alias:
+      $ref: '#/components/schemas/Aliased'
+    Aliased:
+      allOf:
+        - $ref: '#/components/schemas/Alias'
+        - type: object
+          properties:
+            value: { type: string }

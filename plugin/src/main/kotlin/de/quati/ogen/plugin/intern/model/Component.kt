@@ -127,7 +127,7 @@ internal sealed interface Component {
             val schemas: List<Inline>,
             override val typeWithFormat: TypeWithFormat?,
         ) : NonInline {
-            enum class Type { AllOf, AnyOf }
+            enum class Type(val keyword: String) { AllOf("allOf"), AnyOf("anyOf") }
         }
 
         sealed interface MapS : Schema {

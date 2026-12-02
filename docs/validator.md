@@ -147,6 +147,7 @@ The parser's errors always fail the build. On a spec with parser errors, the rul
 | `contradictoryConstraints` | contradictory constraints such as `minimum` above `maximum` |
 | `undefinedRequiredProperties` | `required` names without a matching property |
 | `compositionTypes` | compositions no value can match: `allOf` members whose types exclude each other or the schema's own type, or a type that excludes every `oneOf` or `anyOf` member |
+| `schemaCycles` | schemas that include themselves through `$ref`s or `allOf` or `anyOf` members, directly or through other schemas (`A: {allOf: [$ref: B]}`, `B: {allOf: [$ref: A]}`); a `$ref` in `properties` or `items` is a recursive type, and `oneOf` alternatives or those of an `anyOf` with a `discriminator` are polymorphism (a parent listing subtypes that extend it), both fine |
 
 ### Warnings by default
 

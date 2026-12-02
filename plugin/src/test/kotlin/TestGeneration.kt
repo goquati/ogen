@@ -109,4 +109,29 @@ class TestGeneration {
             e.message,
         )
     }
+
+    @Test
+    fun testAllOfCycleDirect() {
+        val e = assertFailsWith<IllegalArgumentException> { testClientGenSpec("allof-cycle-direct") }
+        assertEquals("Schema 'SelfExtending' includes itself via allOf: SelfExtending -> SelfExtending", e.message)
+    }
+
+    @Test
+    fun testAllOfCycleIndirect() {
+        val e = assertFailsWith<IllegalArgumentException> { testClientGenSpec("allof-cycle-indirect") }
+        assertEquals("Schema 'First' includes itself via allOf and anyOf: First -> Second -> First", e.message)
+    }
+
+    // The message names the alias the member refers to.
+    @Test
+    fun testAllOfCycleThroughAlias() {
+        val e = assertFailsWith<IllegalArgumentException> { testClientGenSpec("allof-cycle-alias") }
+        assertEquals("Schema 'Aliased' includes itself via allOf: Aliased -> Alias -> Aliased", e.message)
+    }
+
+    // A parent that lists its subtypes, which extend it, is polymorphism, not a cycle.
+    @Test
+    fun testPolymorphismIsNoCycle() {
+        testClientGenSpec("schema-cycles-polymorphism")
+    }
 }

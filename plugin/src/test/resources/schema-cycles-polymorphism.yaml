@@ -1,0 +1,31 @@
+openapi: 3.0.3
+info:
+  title: Polymorphism, no cycle
+  version: 1.0.0
+
+paths: {}
+
+components:
+  schemas:
+    Pet:
+      oneOf:
+        - $ref: '#/components/schemas/Cat'
+        - $ref: '#/components/schemas/Dog'
+      discriminator:
+        propertyName: kind
+    Cat:
+      allOf:
+        - $ref: '#/components/schemas/Pet'
+        - type: object
+          required: [kind]
+          properties:
+            kind: { type: string }
+            meows: { type: boolean }
+    Dog:
+      allOf:
+        - $ref: '#/components/schemas/Pet'
+        - type: object
+          required: [kind]
+          properties:
+            kind: { type: string }
+            barks: { type: boolean }

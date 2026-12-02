@@ -22,6 +22,7 @@ import de.quati.ogen.plugin.intern.validation.nullableWithoutTypeWarnings
 import de.quati.ogen.plugin.intern.validation.operationIdRequiredErrors
 import de.quati.ogen.plugin.intern.validation.oneOfWithPropertiesWarnings
 import de.quati.ogen.plugin.intern.validation.sameKotlinNameWarnings
+import de.quati.ogen.plugin.intern.validation.schemaCycleErrors
 import de.quati.ogen.plugin.intern.validation.pathParameterErrors
 import de.quati.ogen.plugin.intern.validation.patternWarnings
 import de.quati.ogen.plugin.intern.validation.queryOrFragmentInPathErrors
@@ -68,6 +69,7 @@ public enum class ValidatorRule(
     ContradictoryConstraints(Severity.Error, ::contradictoryConstraintErrors, needsValidSpec = true),
     UndefinedRequiredProperties(Severity.Error, ::undefinedRequiredPropertyErrors, needsValidSpec = true),
     CompositionTypes(Severity.Error, ::compositionTypeErrors, needsValidSpec = true),
+    SchemaCycles(Severity.Error, ::schemaCycleErrors, needsValidSpec = true),
 
     TrailingSlashes(Severity.Warning, ::trailingSlashWarnings),
     MissingSuccessResponses(Severity.Warning, ::successResponseWarnings),
