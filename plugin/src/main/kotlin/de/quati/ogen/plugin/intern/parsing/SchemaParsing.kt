@@ -175,7 +175,7 @@ internal fun Schema.discriminatedOneOf(): DiscriminatedOneOf? {
     val disc = o.discriminator.parse() ?: return untyped("its discriminator has no propertyName")
     if (o.additionalProperties != null) return untyped("it has additionalProperties")
     if (o.properties?.isNotEmpty() == true) return untyped("it has properties")
-    val variants = o.oneOf.filterNot { it.isExplicitNullType() }.withIndex().map { (index, schema) ->
+    val variants = o.oneOf.withIndex().filterNot { it.value.isExplicitNullType() }.map { (index, schema) ->
         val refItem = schema.refObjOrNull() ?: return untyped("alternative $index is no reference")
         val refSchema = schema.parseRefOrNull() ?: return untyped("alternative $index is no reference")
         Variant(refItem, refSchema, targetRef = refItem.resolveAliasTarget())
@@ -206,27 +206,38 @@ private fun List<Variant>.names() = joinToString(" and ") { "'${it.ref.component
 
 private val RefString.Schema.mappingName get() = componentName ?: value
 
+/** A `oneOf` with a discriminator the parser read: its [schema] object, its [name] in the model, and what it becomes on its own. */
+internal class ParsedOneOf(val schema: Schema.Obj, val name: ComponentName.Schema, val match: DiscriminatedOneOf)
+
+/**
+ * That a `oneOf` gives the schema [targetName] the tag [tag] with discriminator property [property], while [others]
+ * give it another tag or property.
+ */
+internal data class TagConflict<K>(
+    val targetName: String,
+    val tag: String,
+    val property: String,
+    val others: List<Triple<K, String, String>>,
+)
+
 /**
  * The typed `oneOf`s of [oneOfs] that share a schema as alternative but give it another tag or discriminator property,
- * each with why: its class has one `@SerialName` and one property for the tag, so they cannot all be right. All of them
- * stay untyped. [name] names a `oneOf` in the reason.
+ * with their conflicts: its class has one `@SerialName` and one property for the tag, so they cannot all be right. All
+ * of them stay untyped.
  */
-internal fun <K> tagConflicts(oneOfs: List<Pair<K, DiscriminatedOneOf.Typed>>, name: (K) -> String): Map<K, String> {
+internal fun <K> tagConflicts(oneOfs: List<Pair<K, DiscriminatedOneOf.Typed>>): Map<K, List<TagConflict<K>>> {
     val usages = oneOfs.flatMap { (key, typed) -> typed.variants.map { Triple(it, key, it.tag to typed.propertyName) } }
         .groupBy { it.first.target }
         .filterValues { uses -> uses.map { it.third }.distinct().size > 1 }
-    val reasons = mutableMapOf<K, MutableList<String>>()
+    val conflicts = mutableMapOf<K, MutableList<TagConflict<K>>>()
     usages.values.forEach { uses ->
-        val target = uses.first().first.targetName
-        uses.forEach { (_, key, own) ->
-            val others = uses.filter { it.second != key && it.third != own }.joinToString { (_, other, tagged) ->
-                "'${tagged.first}' (property '${tagged.second}') in '${name(other)}'"
-            }
-            reasons.getOrPut(key) { mutableListOf() } +=
-                "schema '$target' is tagged '${own.first}' (property '${own.second}') here, but $others"
+        uses.forEach { (variant, key, own) ->
+            val others = uses.filter { it.second != key && it.third != own }
+                .map { (_, other, tagged) -> Triple(other, tagged.first, tagged.second) }
+            conflicts.getOrPut(key) { mutableListOf() } += TagConflict(variant.targetName, own.first, own.second, others)
         }
     }
-    return reasons.mapValues { it.value.joinToString("; ") }
+    return conflicts
 }
 
 private fun SchemaView.parseRefOrNull() = refObjOrNull()?.let {
@@ -423,10 +434,12 @@ internal fun Schema.parse(
                     ?.copySchema { it || isNullable }
                     ?: s.toUnknown(location)
             }
-            val typed = when (val match = discriminatedOneOf()) {
-                is DiscriminatedOneOf.Typed -> match.takeUnless { o in pc.conflictingOneOfs }
-                is DiscriminatedOneOf.Untyped, null -> null
-            } ?: return@run s.toUnknown(location)
+            val match = discriminatedOneOf()
+            // Read as a oneOf, the schema is the one in the spec (and in the validator's walk), not a migrated view.
+            val raw = this as Schema.Obj
+            match?.let { pc.addParsedOneOf(ParsedOneOf(raw, location.name, it)) }
+            val typed = (match as? DiscriminatedOneOf.Typed)?.takeUnless { raw in pc.conflictingOneOfs }
+                ?: return@run s.toUnknown(location)
             val innerSchemas = typed.variants.associate { it.tag to it.schema }
 
             Component.Schema.SealedInterface(

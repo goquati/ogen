@@ -1,6 +1,17 @@
 openapi: 3.1.0
 info: {title: discriminator mappings, version: 1.0.0}
 paths: {}
+# No code is generated for webhooks: their oneOfs neither conflict nor get warnings.
+webhooks:
+  fishAdded:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: '#/components/schemas/Fish'}, {type: object}]
+              discriminator: {propertyName: kind, mapping: {other: Fish}}
+      responses: {'200': {description: ok}}
 # The typed cases each have alternatives of their own: oneOfs that share one must agree on its tag.
 components:
   schemas:
@@ -38,6 +49,9 @@ components:
     NoReference:
       oneOf: [{$ref: '#/components/schemas/A'}, {type: object}]
       discriminator: {propertyName: kind}
+    NullFirst:
+      oneOf: [{type: 'null'}, {$ref: '#/components/schemas/A'}, {type: object}]
+      discriminator: {propertyName: kind}
     WithProperties:
       oneOf: [{$ref: '#/components/schemas/A'}]
       properties: {kind: {type: string}}
@@ -61,6 +75,10 @@ components:
       discriminator: {propertyName: kind, mapping: {fish: Fish}}
     Holder:
       type: object
+      # Nor for `if`.
+      if:
+        oneOf: [{$ref: '#/components/schemas/Fish'}]
+        discriminator: {propertyName: kind, mapping: {other: Fish}}
       properties:
         inline:
           oneOf: [{$ref: '#/components/schemas/Fish'}]

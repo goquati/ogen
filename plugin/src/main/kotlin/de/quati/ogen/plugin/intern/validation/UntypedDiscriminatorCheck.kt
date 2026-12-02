@@ -1,35 +1,34 @@
 package de.quati.ogen.plugin.intern.validation
 
-import de.quati.ogen.plugin.intern.parsing.DiscriminatedOneOf
-import de.quati.ogen.plugin.intern.parsing.discriminatedOneOf
-import de.quati.ogen.plugin.intern.parsing.helper.RawSchemas
-import de.quati.ogen.plugin.intern.parsing.tagConflicts
-import de.quati.ogen.plugin.intern.parsing.toSpecVersion
+import de.quati.ogen.plugin.intern.oas.model.Schema
+import de.quati.ogen.plugin.intern.parsing.ParsedOneOf
+import de.quati.ogen.plugin.intern.parsing.parseWithFindings
+import java.util.IdentityHashMap
 
 /**
- * Every `oneOf` with a discriminator that code generation makes an untyped value instead of a sealed interface, with
- * the reason. The parser decides by the same rules, and makes those of [tagConflicts] untyped with this list.
+ * `oneOf`s with a discriminator that become an untyped value (`JsonElement`) instead of a sealed interface, with the
+ * reason. The parser decides, so only what code is generated for is reported; the walk only names each place.
  */
-internal fun ValidatedSpec.untypedDiscriminatedOneOfs(): List<Pair<SchemaNode, String>> {
-    val context = RawSchemas(sourceVersion.toSpecVersion(), api.components?.schemas.orEmpty())
-    val matches = mutableListOf<Pair<SchemaNode, DiscriminatedOneOf>>()
-    walkSchemas { node ->
-        // A schema inside `not` is never generated.
-        if (node.isInsideNot) return@walkSchemas
-        with(context) { node.migrated.discriminatedOneOf() }?.let { matches += node to it }
+internal fun untypedDiscriminatorWarnings(spec: ValidatedSpec): List<String> {
+    // Operation IDs don't change which schemas are read. A spec the parser can't read gets no warnings here: code
+    // generation reports it.
+    val parsed = try {
+        spec.api.parseWithFindings(spec.sourceVersion, operationIdGenerator = null)
+    } catch (_: Exception) {
+        return emptyList()
     }
-    val typed = matches.mapNotNull { (node, match) -> (match as? DiscriminatedOneOf.Typed)?.let { node to it } }
-    val conflicts = tagConflicts(typed) { it.location }
-    return matches.mapNotNull { (node, match) ->
-        when (match) {
-            is DiscriminatedOneOf.Untyped -> node to match.reason
-            is DiscriminatedOneOf.Typed -> conflicts[node]?.let { node to it }
+    val locations = IdentityHashMap<Schema.Obj, String>()
+    spec.walkSchemas { node -> locations.putIfAbsent(node.migrated, node.location) }
+    fun ParsedOneOf.location() = locations[schema] ?: name.toString()
+
+    return parsed.untypedOneOfs.map { untyped ->
+        val reason = untyped.reason ?: untyped.conflicts.joinToString("; ") { conflict ->
+            val others = conflict.others.joinToString { (other, tag, property) ->
+                "'$tag' (property '$property') in '${other.location()}'"
+            }
+            "schema '${conflict.targetName}' is tagged '${conflict.tag}' (property '${conflict.property}') here, " +
+                "but $others"
         }
+        "oneOf with discriminator in '${untyped.oneOf.location()}' becomes an untyped value (JsonElement): $reason"
     }
 }
-
-/** `oneOf`s with a discriminator that become an untyped value (`JsonElement`) instead of a sealed interface. */
-internal fun untypedDiscriminatorWarnings(spec: ValidatedSpec): List<String> =
-    spec.untypedDiscriminatedOneOfs().map { (node, reason) ->
-        "oneOf with discriminator in '${node.location}' becomes an untyped value (JsonElement): $reason"
-    }

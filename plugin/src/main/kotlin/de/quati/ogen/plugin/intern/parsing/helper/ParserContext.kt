@@ -14,6 +14,7 @@ import de.quati.ogen.plugin.intern.oas.model.MediaType
 import de.quati.ogen.plugin.intern.oas.model.Parameter
 import de.quati.ogen.plugin.intern.oas.model.RefOr
 import de.quati.ogen.plugin.intern.oas.model.Schema
+import de.quati.ogen.plugin.intern.parsing.ParsedOneOf
 
 /** The spec's version and its component schemas as read: what following aliases needs, before and without parsing. */
 internal interface RawSchemaContext {
@@ -81,6 +82,13 @@ internal class ParserContext(
     private val generatedOperationIds = mutableSetOf<GeneratedOperationId>()
     private val multipartBodySchemas = mutableSetOf<ComponentName.Schema>()
     private val schemaAliases = mutableMapOf<ComponentName.Schema, Component.Schema.Ref>()
+    private val parsedOneOfs = mutableListOf<ParsedOneOf>()
+
+    /** Every `oneOf` with a discriminator parsed so far, in order, with what it becomes on its own. */
+    fun getParsedOneOfs() = parsedOneOfs.toList()
+    fun addParsedOneOf(oneOf: ParsedOneOf) {
+        parsedOneOfs += oneOf
+    }
 
     private data class GeneratedOperationId(
         val id: OperationName,

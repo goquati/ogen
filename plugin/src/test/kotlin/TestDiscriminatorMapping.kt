@@ -45,7 +45,8 @@ class TestDiscriminatorMapping {
 
     @Test
     fun `unclear tags leave the value untyped`() {
-        listOf("Typo", "SeveralKeys", "TagClash", "VariantTwice", "VariantTwiceThroughAllOf", "NoReference", "WithProperties")
+        listOf("Typo", "SeveralKeys", "TagClash", "VariantTwice", "VariantTwiceThroughAllOf", "NoReference", "NullFirst",
+            "WithProperties")
             .forEach { assertIs<Component.Schema.Unknown>(schema(it), it) }
     }
 
@@ -59,7 +60,7 @@ class TestDiscriminatorMapping {
     }
 
     @Test
-    fun `oneOfs that agree on a schema's tag stay typed`() {
+    fun `oneOfs that agree on a schema's tag stay typed, whatever oneOfs without code say`() {
         assertEquals(mapOf("fish" to "Fish", "Bird" to "Bird"), tags("SharedFirst"))
         assertEquals(mapOf("fish" to "FishAlias"), tags("SharedSecond"))
         val inline = assertIs<Component.Schema.Ref>(property("Holder", "inline"))
@@ -82,6 +83,8 @@ class TestDiscriminatorMapping {
                     "alternatives 'B' and 'BAllOfAlias' are both schema 'B'",
                 "oneOf with discriminator in 'NoReference' becomes an untyped value (JsonElement): " +
                     "alternative 1 is no reference",
+                "oneOf with discriminator in 'NullFirst' becomes an untyped value (JsonElement): " +
+                    "alternative 2 is no reference",
                 "oneOf with discriminator in 'WithProperties' becomes an untyped value (JsonElement): it has properties",
                 "oneOf with discriminator in 'TaggedThroughAlias' becomes an untyped value (JsonElement): " +
                     "schema 'Dog' is tagged 'DogAlias' (property 'kind') here, but 'Dog' (property 'kind') in 'TaggedByName'",
