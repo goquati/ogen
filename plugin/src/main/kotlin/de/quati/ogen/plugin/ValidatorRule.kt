@@ -33,6 +33,7 @@ import de.quati.ogen.plugin.intern.validation.undeclaredTagWarnings
 import de.quati.ogen.plugin.intern.validation.undefinedRequiredPropertyErrors
 import de.quati.ogen.plugin.intern.validation.undefinedSecuritySchemeErrors
 import de.quati.ogen.plugin.intern.validation.unsupportedOperationWarnings
+import de.quati.ogen.plugin.intern.validation.untypedDiscriminatorWarnings
 import de.quati.ogen.plugin.intern.validation.unusedSchemaWarnings
 import de.quati.ogen.plugin.intern.validation.versionRequirementErrors
 
@@ -78,6 +79,7 @@ public enum class ValidatorRule(
     NullableWithoutType(Severity.Warning, ::nullableWithoutTypeWarnings),
     UnusedSchemas(Severity.Warning, ::unusedSchemaWarnings, needsValidSpec = true),
     SameKotlinNames(Severity.Warning, ::sameKotlinNameWarnings),
+    UntypedDiscriminators(Severity.Warning, ::untypedDiscriminatorWarnings, needsValidSpec = true),
     InvalidExamples(Severity.Warning, ::invalidExampleWarnings, needsValidSpec = true),
 
     NullableIn31(Severity.Warning, ::nullableIn31Warnings, recommendation = true),

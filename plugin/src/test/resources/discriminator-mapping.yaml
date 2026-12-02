@@ -1,14 +1,25 @@
 openapi: 3.1.0
 info: {title: discriminator mappings, version: 1.0.0}
 paths: {}
+# The typed cases each have alternatives of their own: oneOfs that share one must agree on its tag.
 components:
   schemas:
     Partial:
-      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
-      discriminator: {propertyName: kind, mapping: {a: A}}
+      oneOf: [{$ref: '#/components/schemas/P1'}, {$ref: '#/components/schemas/P2'}]
+      discriminator: {propertyName: kind, mapping: {a: P1}}
     MappedToAliasTarget:
-      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/BAlias'}]
-      discriminator: {propertyName: kind, mapping: {a: A, b: '#/components/schemas/B'}}
+      oneOf: [{$ref: '#/components/schemas/M1'}, {$ref: '#/components/schemas/M2Alias'}]
+      discriminator: {propertyName: kind, mapping: {a: M1, b: '#/components/schemas/M2'}}
+    MappedToAnyOfAliasTarget:
+      oneOf: [{$ref: '#/components/schemas/N1'}, {$ref: '#/components/schemas/N2AnyOfAlias'}]
+      discriminator: {propertyName: kind, mapping: {b: N2}}
+    RawNameTags:
+      oneOf: [{$ref: '#/components/schemas/R1'}, {$ref: '#/components/schemas/snake_case_r'}]
+      discriminator: {propertyName: kind, mapping: {a: R1}}
+    EncodedRef:
+      oneOf: [{$ref: '#/components/schemas/E1'}, {$ref: '#/components/schemas/%452'}]
+      discriminator: {propertyName: kind, mapping: {a: E1, b: E2}}
+    # Unclear tags on their own.
     Typo:
       oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/B'}]
       discriminator: {propertyName: kind, mapping: {a: A, b: Bb}}
@@ -24,18 +35,62 @@ components:
     VariantTwiceThroughAllOf:
       oneOf: [{$ref: '#/components/schemas/B'}, {$ref: '#/components/schemas/BAllOfAlias'}]
       discriminator: {propertyName: kind}
-    MappedToAnyOfAliasTarget:
-      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/BAnyOfAlias'}]
-      discriminator: {propertyName: kind, mapping: {b: B}}
-    RawNameTags:
-      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/snake_case_b'}]
-      discriminator: {propertyName: kind, mapping: {a: A}}
-    EncodedRef:
-      oneOf: [{$ref: '#/components/schemas/A'}, {$ref: '#/components/schemas/%42'}]
-      discriminator: {propertyName: kind, mapping: {a: A, b: B}}
+    NoReference:
+      oneOf: [{$ref: '#/components/schemas/A'}, {type: object}]
+      discriminator: {propertyName: kind}
+    WithProperties:
+      oneOf: [{$ref: '#/components/schemas/A'}]
+      properties: {kind: {type: string}}
+      discriminator: {propertyName: kind}
+    # Tags that disagree with another oneOf's for the same schema (#171).
+    TaggedThroughAlias:
+      oneOf: [{$ref: '#/components/schemas/DogAlias'}]
+      discriminator: {propertyName: kind}
+    TaggedByName:
+      oneOf: [{$ref: '#/components/schemas/Dog'}, {$ref: '#/components/schemas/Cat'}]
+      discriminator: {propertyName: kind}
+    OtherProperty:
+      oneOf: [{$ref: '#/components/schemas/Cat'}]
+      discriminator: {propertyName: type}
+    # Tags that agree, also through an alias, stay typed.
+    SharedFirst:
+      oneOf: [{$ref: '#/components/schemas/Fish'}, {$ref: '#/components/schemas/Bird'}]
+      discriminator: {propertyName: kind, mapping: {fish: Fish}}
+    SharedSecond:
+      oneOf: [{$ref: '#/components/schemas/FishAlias'}]
+      discriminator: {propertyName: kind, mapping: {fish: Fish}}
+    Holder:
+      type: object
+      properties:
+        inline:
+          oneOf: [{$ref: '#/components/schemas/Fish'}]
+          discriminator: {propertyName: kind, mapping: {fish: Fish}}
+        conflicting:
+          oneOf: [{$ref: '#/components/schemas/Hamster'}]
+          discriminator: {propertyName: kind, mapping: {h: Hamster}}
+    TaggedHamster:
+      oneOf: [{$ref: '#/components/schemas/Hamster'}]
+      discriminator: {propertyName: kind}
     A: {type: object, properties: {kind: {type: string}}}
     B: {type: object, properties: {kind: {type: string}}}
     BAlias: {$ref: '#/components/schemas/B'}
     BAllOfAlias: {allOf: [{$ref: '#/components/schemas/B'}]}
-    BAnyOfAlias: {anyOf: [{$ref: '#/components/schemas/B'}, {type: 'null'}]}
-    snake_case_b: {type: object, properties: {kind: {type: string}}}
+    P1: {type: object, properties: {kind: {type: string}}}
+    P2: {type: object, properties: {kind: {type: string}}}
+    M1: {type: object, properties: {kind: {type: string}}}
+    M2: {type: object, properties: {kind: {type: string}}}
+    M2Alias: {$ref: '#/components/schemas/M2'}
+    N1: {type: object, properties: {kind: {type: string}}}
+    N2: {type: object, properties: {kind: {type: string}}}
+    N2AnyOfAlias: {anyOf: [{$ref: '#/components/schemas/N2'}, {type: 'null'}]}
+    R1: {type: object, properties: {kind: {type: string}}}
+    snake_case_r: {type: object, properties: {kind: {type: string}}}
+    E1: {type: object, properties: {kind: {type: string}}}
+    E2: {type: object, properties: {kind: {type: string}}}
+    Dog: {type: object, properties: {kind: {type: string}}}
+    DogAlias: {$ref: '#/components/schemas/Dog'}
+    Cat: {type: object, properties: {kind: {type: string}, type: {type: string}}}
+    Fish: {type: object, properties: {kind: {type: string}}}
+    FishAlias: {$ref: '#/components/schemas/Fish'}
+    Hamster: {type: object, properties: {kind: {type: string}}}
+    Bird: {type: object, properties: {kind: {type: string}}}

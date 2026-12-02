@@ -162,6 +162,7 @@ The parser's errors always fail the build. On a spec with parser errors, the rul
 | `nullableWithoutType` | `nullable` without a `type` in OpenAPI 3.0 |
 | `unusedSchemas` | component schemas no operation uses, see [Unused schemas](#unused-schemas) |
 | `sameKotlinNames` | property names of one schema with the same Kotlin name (`xTenant` and `x-tenant`), which get distinct names, see [Property names](models.md#property-names) |
+| `untypedDiscriminators` | `oneOf`s with a discriminator that become an untyped value (`JsonElement`) instead of a sealed interface, with the reason, see [`oneOf` and discriminators](models.md#oneof-and-discriminators) |
 | `invalidExamples` | examples their schema doesn't allow, see [Defaults and examples](#defaults-and-examples) |
 
 ### Recommendations

@@ -15,17 +15,17 @@ import de.quati.ogen.plugin.intern.oas.model.Schema
 import de.quati.ogen.plugin.intern.parsing.helper.ParserContext
 import de.quati.ogen.plugin.intern.parsing.helper.SchemaLocation
 import de.quati.ogen.plugin.intern.parsing.helper.longestCommonPrefix
+import de.quati.ogen.plugin.intern.validation.ValidatedSpec
+import de.quati.ogen.plugin.intern.validation.untypedDiscriminatedOneOfs
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /** The spec as code generation needs it, from the bundled and migrated OAS model. */
 internal fun OpenApi.parse(sourceVersion: OasVersion, config: SpecConfig): Spec {
     // Both sections are optional; a spec without one parses as if it were empty.
     val rawComponents = components ?: Components()
     val rawPaths = paths ?: Paths()
-    val version = when (sourceVersion) {
-        OasVersion.V3_0 -> Spec.Version.V3_0
-        OasVersion.V3_1 -> Spec.Version.V3_1
-        OasVersion.V3_2 -> Spec.Version.V3_2
-    }
+    val version = sourceVersion.toSpecVersion()
 
     val securityRequirementObjects = rawComponents.securitySchemes?.parse() ?: emptyMap()
     val defaultSecurity = object : SpecSecurityContext {
@@ -41,6 +41,10 @@ internal fun OpenApi.parse(sourceVersion: OasVersion, config: SpecConfig): Spec 
         mediaTypes = rawComponents.mediaTypes ?: emptyMap(),
         parameters = rawComponents.parameters ?: emptyMap(),
         rawSchemas = rawComponents.schemas ?: emptyMap(),
+        // Whether a `oneOf`'s tags agree with those of the others needs all of them, so it is decided before parsing.
+        conflictingOneOfs = Collections.newSetFromMap(IdentityHashMap<Schema.Obj, Boolean>()).apply {
+            ValidatedSpec(this@parse, sourceVersion).untypedDiscriminatedOneOfs().forEach { (node, _) -> add(node.migrated) }
+        },
     )
 
     rawComponents.checkSchemaNameCollisions()
@@ -103,6 +107,12 @@ private fun Components.parse() = Spec.Components(
         name to obj.parse(name = name)
     } ?: emptyMap(),
 )
+
+internal fun OasVersion.toSpecVersion() = when (this) {
+    OasVersion.V3_0 -> Spec.Version.V3_0
+    OasVersion.V3_1 -> Spec.Version.V3_1
+    OasVersion.V3_2 -> Spec.Version.V3_2
+}
 
 private fun Paths.getTagPathPrefixes() = pathItems.flatMap { (path, pathItem) ->
     pathItem.operations().map { (_, op) ->

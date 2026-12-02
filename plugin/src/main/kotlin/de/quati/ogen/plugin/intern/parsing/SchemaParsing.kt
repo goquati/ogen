@@ -10,6 +10,7 @@ import de.quati.ogen.plugin.intern.model.TypeWithFormat
 import de.quati.ogen.plugin.intern.oas.model.Schema
 import de.quati.ogen.plugin.intern.oas.model.additionalOrUnevaluatedProperties
 import de.quati.ogen.plugin.intern.parsing.helper.ParserContext
+import de.quati.ogen.plugin.intern.parsing.helper.RawSchemaContext
 import de.quati.ogen.plugin.intern.parsing.helper.SchemaLocation
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -93,34 +94,31 @@ private fun Schema.obj() = when (this) {
     is Schema.Bool -> EMPTY
 }
 
-context(c: ParserContext)
+context(c: RawSchemaContext)
 private fun Schema.view() = SchemaView(obj(), is30 = c.version == Spec.Version.V3_0)
 
-context(_: ParserContext)
+context(_: RawSchemaContext)
 private fun Schema.isExplicitNullType() = view().isExplicitNullType
 
 private fun SchemaView.refObjOrNull() = ref?.let(RefString.Schema::parse)
-
-/** A `oneOf` alternative of a sealed interface: its reference, the parsed reference, and the schema it ends at. */
-private data class Variant(val ref: RefString.Schema, val schema: Component.Schema.Ref, val target: ComponentName.Schema)
 
 /**
  * The schema this reference ends at once components that [parse] reads as a mere reference (aliases) are followed.
  * Aliases are only registered while the components are parsed, so this works on the raw ones.
  */
-context(c: ParserContext)
-private fun RefString.Schema.resolveAliasTarget(): ComponentName.Schema {
+context(c: RawSchemaContext)
+private fun RefString.Schema.resolveAliasTarget(): RefString.Schema {
     val seen = mutableSetOf<String>()
     var current = this
     while (seen.add(current.value)) current = c.rawSchema(current)?.aliasRefOrNull() ?: break
-    return current.schemaName
+    return current
 }
 
 /**
  * The reference [parse] reduces this schema to, or null if it becomes anything else: a `$ref`, or a composition
  * without discriminator, `properties` and `additionalProperties` whose single alternative other than null is one.
  */
-context(c: ParserContext)
+context(c: RawSchemaContext)
 private fun Schema.aliasRefOrNull(): RefString.Schema? {
     val s = (this as? Schema.Obj)?.takeIf { c.version == Spec.Version.V3_0 }?.unwrapMigratedNullableAllOf() ?: view()
     val o = s.obj
@@ -135,6 +133,102 @@ private fun Schema.aliasRefOrNull(): RefString.Schema? {
     } ?: return null
     return alternatives.filterNot { it.isExplicitNullType() }.singleOrNull()?.aliasRefOrNull()
 }
+
+/** A `oneOf` alternative of a sealed interface: its reference, the parsed reference, and the schema it ends at. */
+private data class Variant(val ref: RefString.Schema, val schema: Component.Schema.Ref, val targetRef: RefString.Schema) {
+    val target get() = targetRef.schemaName
+}
+
+/** What a `oneOf` with a discriminator becomes on its own: a sealed interface, or an untyped value for a reason. */
+internal sealed interface DiscriminatedOneOf {
+    /** A sealed interface whose classes [variants] are, each with its tag. */
+    data class Typed(val propertyName: String, val variants: List<TaggedVariant>) : DiscriminatedOneOf
+
+    /** An untyped value (`JsonElement`); [reason] says why, for the validator. */
+    data class Untyped(val reason: String) : DiscriminatedOneOf
+}
+
+/**
+ * An alternative of a sealed interface: its [tag], the parsed reference, and the schema it ends at once aliases are
+ * followed, with its name as written ([targetName]) for messages.
+ */
+internal data class TaggedVariant(
+    val tag: String,
+    val schema: Component.Schema.Ref,
+    val target: ComponentName.Schema,
+    val targetName: String,
+)
+
+/**
+ * What this schema becomes if [parse] reads it as a `oneOf` with a discriminator; null if it reads it as anything else.
+ * Mapping and alternatives are matched by the schema they end at, so either side may name it through aliases; each
+ * alternative needs exactly one tag, else the value is untyped. Whether the tags agree with other `oneOf`s that share an
+ * alternative is up to [tagConflicts].
+ */
+context(c: RawSchemaContext)
+internal fun Schema.discriminatedOneOf(): DiscriminatedOneOf? {
+    val s = (this as? Schema.Obj)?.takeIf { c.version == Spec.Version.V3_0 }?.unwrapMigratedNullableAllOf() ?: view()
+    val o = s.obj
+    if (s.isExplicitNullType || s.ref != null || o.oneOf == null || o.discriminator == null) return null
+    fun untyped(reason: String) = DiscriminatedOneOf.Untyped(reason)
+    if (o.not != null) return untyped("it has `not`")
+    val disc = o.discriminator.parse() ?: return untyped("its discriminator has no propertyName")
+    if (o.additionalProperties != null) return untyped("it has additionalProperties")
+    if (o.properties?.isNotEmpty() == true) return untyped("it has properties")
+    val variants = o.oneOf.filterNot { it.isExplicitNullType() }.withIndex().map { (index, schema) ->
+        val refItem = schema.refObjOrNull() ?: return untyped("alternative $index is no reference")
+        val refSchema = schema.parseRefOrNull() ?: return untyped("alternative $index is no reference")
+        Variant(refItem, refSchema, targetRef = refItem.resolveAliasTarget())
+    }
+    val mappedKeys = disc.mapping.orEmpty().entries.groupBy({ it.value.resolveAliasTarget().schemaName }, { it.key })
+    variants.groupBy { it.target }.values.firstOrNull { it.size > 1 }?.let { same ->
+        return untyped("alternatives ${same.names()} are both schema '${same.first().targetRef.mappingName}'")
+    }
+    // A mapping entry for no alternative is no typo to be ignored: its alternative would get the implicit tag.
+    disc.mapping.orEmpty().entries.firstOrNull { (_, ref) -> variants.none { it.target == ref.resolveAliasTarget().schemaName } }
+        ?.let { (key, ref) -> return untyped("mapping '$key' names '${ref.mappingName}', which is no alternative") }
+    variants.firstOrNull { (mappedKeys[it.target]?.size ?: 0) > 1 }?.let { variant ->
+        val keys = mappedKeys.getValue(variant.target).joinToString(" and ") { "'$it'" }
+        return untyped("mapping keys $keys both name schema '${variant.targetRef.mappingName}'")
+    }
+    val tagged = variants.map { variant ->
+        // An alternative the mapping leaves out is tagged with its schema name, as written in the spec.
+        val tag = mappedKeys[variant.target]?.single() ?: variant.ref.componentName ?: variant.ref.schemaName.rawClassName
+        TaggedVariant(tag, variant.schema, variant.target, variant.targetRef.mappingName) to variant
+    }
+    tagged.groupBy { it.first.tag }.entries.firstOrNull { it.value.size > 1 }?.let { (tag, same) ->
+        return untyped("alternatives ${same.map { it.second }.names()} have the same tag '$tag'")
+    }
+    return DiscriminatedOneOf.Typed(disc.propertyName, tagged.map { it.first })
+}
+
+private fun List<Variant>.names() = joinToString(" and ") { "'${it.ref.componentName ?: it.ref.value}'" }
+
+private val RefString.Schema.mappingName get() = componentName ?: value
+
+/**
+ * The typed `oneOf`s of [oneOfs] that share a schema as alternative but give it another tag or discriminator property,
+ * each with why: its class has one `@SerialName` and one property for the tag, so they cannot all be right. All of them
+ * stay untyped. [name] names a `oneOf` in the reason.
+ */
+internal fun <K> tagConflicts(oneOfs: List<Pair<K, DiscriminatedOneOf.Typed>>, name: (K) -> String): Map<K, String> {
+    val usages = oneOfs.flatMap { (key, typed) -> typed.variants.map { Triple(it, key, it.tag to typed.propertyName) } }
+        .groupBy { it.first.target }
+        .filterValues { uses -> uses.map { it.third }.distinct().size > 1 }
+    val reasons = mutableMapOf<K, MutableList<String>>()
+    usages.values.forEach { uses ->
+        val target = uses.first().first.targetName
+        uses.forEach { (_, key, own) ->
+            val others = uses.filter { it.second != key && it.third != own }.joinToString { (_, other, tagged) ->
+                "'${tagged.first}' (property '${tagged.second}') in '${name(other)}'"
+            }
+            reasons.getOrPut(key) { mutableListOf() } +=
+                "schema '$target' is tagged '${own.first}' (property '${own.second}') here, but $others"
+        }
+    }
+    return reasons.mapValues { it.value.joinToString("; ") }
+}
+
 private fun SchemaView.parseRefOrNull() = refObjOrNull()?.let {
     Component.Schema.Ref.create(
         name = it.schemaName,
@@ -142,10 +236,10 @@ private fun SchemaView.parseRefOrNull() = refObjOrNull()?.let {
     )
 }
 
-context(_: ParserContext)
+context(_: RawSchemaContext)
 private fun Schema.refObjOrNull() = view().refObjOrNull()
 
-context(_: ParserContext)
+context(_: RawSchemaContext)
 private fun Schema.parseRefOrNull() = view().parseRefOrNull()
 
 private fun SchemaLocation.isValueSchema() = when (this) {
@@ -319,44 +413,26 @@ internal fun Schema.parse(
         s.ref != null -> s.parseRefOrNull()!!
         o.not != null -> s.toUnknown(location)
         o.oneOf != null -> run {
-            val disc = o.discriminator?.let {
-                it.parse() ?: return@run s.toUnknown(location)
-            }
             val isNullable = s.isNullable || o.oneOf.any { it.isExplicitNullType() }
             val rawSchemasNonNull = o.oneOf.filterNot { it.isExplicitNullType() }
-            if (o.additionalProperties != null) return@run s.toUnknown(location)
-            if (o.properties?.isNotEmpty() == true) return@run s.toUnknown(location)
-            if (disc == null)
+            if (o.discriminator == null) {
+                if (o.additionalProperties != null) return@run s.toUnknown(location)
+                if (o.properties?.isNotEmpty() == true) return@run s.toUnknown(location)
                 return@run rawSchemasNonNull.singleOrNull()
                     ?.parse(location)
                     ?.copySchema { it || isNullable }
                     ?: s.toUnknown(location)
-            val variants = rawSchemasNonNull.map { schema ->
-                val refItem = schema.refObjOrNull() ?: return@run s.toUnknown(location)
-                val refSchema = schema.parseRefOrNull() ?: return@run s.toUnknown(location)
-                Variant(refItem, refSchema, target = refItem.resolveAliasTarget())
             }
-            // Mapping and variants are matched by the schema they end at, so either side may name it through aliases.
-            val mappedKeys = disc.mapping.orEmpty().entries.groupBy({ it.value.resolveAliasTarget() }, { it.key })
-            val targets = variants.map { it.target }
-            // Each variant needs exactly one tag: a variant named twice, a mapping entry for no variant (a typo would
-            // otherwise give its variant the implicit tag), or several keys for one variant leave the value untyped.
-            if (targets.distinct().size != targets.size || !targets.containsAll(mappedKeys.keys))
-                return@run s.toUnknown(location)
-            val innerSchemas = variants.associate { variant ->
-                // A variant the mapping leaves out is tagged with its schema name, as written in the spec.
-                val tag = mappedKeys[variant.target]
-                    ?.let { it.singleOrNull() ?: return@run s.toUnknown(location) }
-                    ?: variant.ref.componentName
-                    ?: variant.ref.schemaName.rawClassName
-                tag to variant.schema
-            }
-            if (innerSchemas.size != variants.size) return@run s.toUnknown(location)
+            val typed = when (val match = discriminatedOneOf()) {
+                is DiscriminatedOneOf.Typed -> match.takeUnless { o in pc.conflictingOneOfs }
+                is DiscriminatedOneOf.Untyped, null -> null
+            } ?: return@run s.toUnknown(location)
+            val innerSchemas = typed.variants.associate { it.tag to it.schema }
 
             Component.Schema.SealedInterface(
                 isNullable = isNullable,
                 schemas = innerSchemas,
-                discriminatorName = disc.propertyName,
+                discriminatorName = typed.propertyName,
                 name = location.name,
                 typeWithFormat = s.toTypeWithFormatOrNull()
             )
