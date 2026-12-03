@@ -4,7 +4,7 @@ spring-boot = "4.2.0"
 quati-util = "2.6.1"
 kotlinx-coroutine = "1.11.0"
 kotlinx-serialization = "1.13.0"
-ktor = "3.6.1"
+ktor = "3.6.2"
 
 [libraries]
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }
