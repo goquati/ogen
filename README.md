@@ -288,7 +288,7 @@ The plugin registers the following tasks:
 ## Requirements
 
 - JDK 21 or higher
-- Kotlin 2.2 or higher
+- Kotlin 2.3 or higher
 
 ## Contributing
 
