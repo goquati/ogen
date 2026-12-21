@@ -125,6 +125,7 @@ internal object Poet {
                 val fileUpload = packageName.className("FileUpload")
                 val httpClientOgen = packageName.className("HttpClientOgen")
                 val bodyAsFlow = packageName.className("bodyAsFlow")
+                val toResponseException = packageName.className("toResponseException")
                 val ogenAuthAttr = packageName.className("ogenAuthAttr")
             }
         }

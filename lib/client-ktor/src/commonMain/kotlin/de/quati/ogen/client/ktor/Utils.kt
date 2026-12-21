@@ -43,8 +43,11 @@ public inline fun <reified T> HttpClientOgen.bodyAsFlow(stmt: HttpStatement): Fl
     }
 }
 
-@PublishedApi
-internal suspend fun HttpResponse.toResponseException(): ResponseException {
+/**
+ * The [ResponseException] Ktor's `expectSuccess` throws for this response's status, with its body as text: thrown by the
+ * generated functions for a status the spec doesn't define (any other type for a status that is a success).
+ */
+public suspend fun HttpResponse.toResponseException(): ResponseException {
     val text = bodyAsText()
     return when (status.value) {
         in 300..399 -> RedirectResponseException(this, text)

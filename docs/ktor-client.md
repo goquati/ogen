@@ -29,13 +29,13 @@ when (val response = client.usersApi.getUser(userId = "42")) {
     is UsersApi.GetUserResponse.Ok -> response.body()              // UserDto
     is UsersApi.GetUserResponse.NotFound -> response.body().message // ErrorDto
     is UsersApi.GetUserResponse.ServerError -> response.status     // any status of 500..599
-    is UsersApi.GetUserResponse.Unexpected -> response.raw         // a status the spec doesn't define
 }
 ```
 
 - The status of the response picks the case: an explicit code (`404`) before a range (`5XX`), and any other status
-  goes to the `default` response, or to `Unexpected` if the spec has none. A status code the spec writes in an
-  unknown form gets no case.
+  goes to the `default` response. Without a `default`, a status the spec doesn't define throws the `ResponseException`
+  Ktor's `expectSuccess` would throw (`ClientRequestException` for `4XX`, `ServerResponseException` for `5XX`, …),
+  with the body as its text. A status code the spec writes in an unknown form gets no case.
 - A case's `body()` decodes the body with the type of its own response, so an error body is never decoded as the
   success type. A response without a body has no `body()`; neither has one whose body isn't JSON (e.g. `image/png`) or
   has no schema: read it from `raw` (e.g. `response.raw.readRawBytes()`).

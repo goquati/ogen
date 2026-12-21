@@ -284,6 +284,9 @@ private fun TypeSpec.Builder.addEndpoint(
                     }
                     add("%T(%N)\n", responseTypeName.nestedClass(case.name), responseName)
                 }
+                // a status the spec doesn't define throws, like Ktor's `expectSuccess` does on an error status
+                if (responseType.cases.none { it.code == HttpCode.Default })
+                    add("else -> throw %N.%T()\n", responseName, Poet.Lib.Client.Ktor.toResponseException)
                 endControlFlow()
             }
         }
@@ -458,7 +461,7 @@ private fun CodeBlock.Builder.addRequestBody(info: RequestBodyInfo) {
 
 private data class ClientResponseCase(
     val name: String,
-    /** the status code or range it matches; [HttpCode.Default] (and the fallback case) match any other status */
+    /** the status code or range it matches; [HttpCode.Default] matches any other status */
     val code: HttpCode,
     val bodyType: TypeName?,
 )
@@ -471,8 +474,8 @@ private class ClientResponseType(
 
 /**
  * The typed response of an endpoint: a sealed interface with a class per response, named like the cases of the Spring
- * server's `apiResponse`. A status the spec doesn't define falls back to `default`, or to an `Unexpected` case if the
- * spec has none; a status code the spec writes in an unknown form matches no status, so it gets no case.
+ * server's `apiResponse`. A status the spec doesn't define falls back to `default`; without one, the generated function
+ * throws. A status code the spec writes in an unknown form matches no status, so it gets no case.
  */
 context(_: CodeGenContext)
 private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseType {
@@ -496,15 +499,6 @@ private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseTy
         )
         caseSpecs += buildClientResponseCase(case = case, description = content?.description, superinterface = sealedName)
         case
-    }.toMutableList()
-    if (cases.none { it.code == HttpCode.Default }) {
-        val case = ClientResponseCase(name = nameResolver.resolve("Unexpected"), code = HttpCode.Default, bodyType = null)
-        cases += case
-        caseSpecs += buildClientResponseCase(
-            case = case,
-            description = "A status the spec doesn't define for this operation.",
-            superinterface = sealedName,
-        )
     }
     val spec = TypeSpec.interfaceBuilder(name)
         .addModifiers(KModifier.SEALED)

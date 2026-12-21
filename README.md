@@ -97,9 +97,9 @@ val client = HttpClientOgen.Base(
     json = json,
 )
 
-when (val response = client.usersApi.getUser(userId = "42")) {  // UsersApi.GetUserResponse
+// a case per response of the spec; a status it doesn't define throws Ktor's ResponseException
+when (val response = client.usersApi.getUser(userId = "42")) {
     is UsersApi.GetUserResponse.Ok -> println(response.body().name) // UserDto
-    is UsersApi.GetUserResponse.Unexpected -> println(response.status) // a status the spec doesn't define
 }
 ```
 

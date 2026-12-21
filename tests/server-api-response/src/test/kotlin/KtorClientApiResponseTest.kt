@@ -11,6 +11,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.statement.bodyAsText
@@ -23,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import kotlin.test.Test
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 
 /** The Ktor client's typed responses against the Spring server's `apiResponse`, which sends a typed body per status. */
 @SpringBootTest(
@@ -82,12 +84,11 @@ class KtorClientApiResponseTest {
     }
 
     @Test
-    fun `status the spec does not list is unexpected without default`() = runTest {
+    fun `status the spec does not list throws without default`() = runTest {
         client.usersApi.deleteUser("1").shouldBeInstanceOf<DeleteUserResponse.NoContent>()
         // a method the route doesn't allow
-        client.usersApi.deleteUser("1") { method = HttpMethod.Patch }
-            .shouldBeInstanceOf<DeleteUserResponse.Unexpected>()
-            .status shouldBe HttpStatusCode.MethodNotAllowed
+        val e = assertFailsWith<ClientRequestException> { client.usersApi.deleteUser("1") { method = HttpMethod.Patch } }
+        e.response.status shouldBe HttpStatusCode.MethodNotAllowed
     }
 
     @Test

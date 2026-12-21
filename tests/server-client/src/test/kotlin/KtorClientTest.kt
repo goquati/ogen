@@ -135,9 +135,9 @@ class KtorClientTest {
         clientPublic.usersApi.getUser(userId).shouldBeInstanceOf<UsersApi.GetUserResponse.Default>()
             .status shouldBe HttpStatusCode.Unauthorized
 
-        // without `default`, such a status is unexpected
-        val unexpected = clientPublic.usersApi.getUsers().shouldBeInstanceOf<UsersApi.GetUsersResponse.Unexpected>()
-        unexpected.status shouldBe HttpStatusCode.Unauthorized
+        // without `default`, such a status throws
+        assertFailsWith<ClientRequestException> { clientPublic.usersApi.getUsers() }
+            .response.status shouldBe HttpStatusCode.Unauthorized
     }
 
     @Test
@@ -193,8 +193,9 @@ class KtorClientTest {
             expectedBody = expectedBody,
         )
 
-        // no user
-        clientPublic.usersApi.getUsers().check(expectedStatus = 401)
+        // no user: a status the spec doesn't define
+        assertFailsWith<ClientRequestException> { clientPublic.usersApi.getUsers() }
+            .response.status.value shouldBe 401
     }
 
     @Test
