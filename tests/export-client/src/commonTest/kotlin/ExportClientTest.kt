@@ -1,14 +1,11 @@
 import de.quati.ogen.CustomerId
 import de.quati.ogen.client.ktor.HttpClientOgen
-import de.quati.ogen.export.gen.billing.client.InvoicesApi
 import de.quati.ogen.export.gen.billing.client.InvoicesApi.Companion.invoicesApi
 import de.quati.ogen.export.gen.billing.model.InvoiceModel
 import de.quati.ogen.export.gen.billing.model.IssueInvoiceRequestBodyModel
-import de.quati.ogen.export.gen.orders.client.OrdersApi
 import de.quati.ogen.export.gen.orders.client.OrdersApi.Companion.ordersApi
 import de.quati.ogen.export.gen.orders.model.OrderDto
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -50,7 +47,6 @@ class ExportClientTest {
             status = HttpStatusCode.Created,
         )
         client.invoicesApi.issueInvoice(IssueInvoiceRequestBodyModel(customerId = customerId, items = listOf("a")))
-            .shouldBeInstanceOf<InvoicesApi.IssueInvoiceResponse.Created>()
             .body() shouldBe InvoiceModel(
             id = "inv-1",
             customerId = customerId,
@@ -65,7 +61,6 @@ class ExportClientTest {
     @Test
     fun getOrders() = runTest {
         client("""[{"id":"o-1","amount":5}]""").ordersApi.getOrders()
-            .shouldBeInstanceOf<OrdersApi.GetOrdersResponse.Ok>()
             .body() shouldBe listOf(OrderDto(id = "o-1", amount = 5))
         requests.single().url.encodedPath shouldBe "/orders"
     }

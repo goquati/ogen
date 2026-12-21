@@ -4,7 +4,6 @@ import de.quati.kotlin.util.toOption
 import de.quati.ogen.gen.client.DebugApi.Companion.debugApi
 import de.quati.ogen.gen.client.UsersApi
 import de.quati.ogen.gen.client.UsersApi.Companion.usersApi
-import de.quati.ogen.gen.search.client.SearchApi
 import de.quati.ogen.gen.search.client.SearchApi.Companion.searchApi
 import de.quati.ogen.gen.search.model.SearchRequestDto
 import de.quati.ogen.gen.search.model.SearchResultDto
@@ -477,10 +476,8 @@ class KtorClientTest {
     @Test
     fun `test QUERY method with a request body`(): TestResult = runTest {
         clientPublic.searchApi.searchUsers(SearchRequestDto(term = "doe"))
-            .shouldBeInstanceOf<SearchApi.SearchUsersResponse.Ok>()
             .body() shouldBe SearchResultDto(names = listOf("John Doe"))
         clientPublic.searchApi.searchUsers(SearchRequestDto(term = "J", limit = 1.toOption()))
-            .shouldBeInstanceOf<SearchApi.SearchUsersResponse.Ok>()
             .body() shouldBe SearchResultDto(names = listOf("John Doe"))
     }
 

@@ -12,10 +12,11 @@ clientKtor {
 
 ## Typed responses
 
-Every function returns a sealed interface generated for its operation, with one class per response the spec defines,
-named like the cases of the Spring server's [typed responses](spring-server.md#typed-responses) (`Ok`, `NotFound`,
-`ServerError` for `5XX`, `Default`, …). They implement `de.quati.ogen.client.ktor.ApiResponse`, which gives every
-case the `raw` Ktor `HttpResponse` and its `status`.
+Every function returns a response type generated for its operation, like the Spring server's
+[typed responses](spring-server.md#typed-responses): a single class (e.g. `CreateUserResponse`) if the operation
+defines one response, otherwise a sealed interface with one class per response (`Ok`, `NotFound`, `ServerError` for
+`5XX`, `Default`, …). They implement `de.quati.ogen.client.ktor.ApiResponse`, which gives the `raw` Ktor
+`HttpResponse` and its `status`.
 
 ```yaml
 responses:

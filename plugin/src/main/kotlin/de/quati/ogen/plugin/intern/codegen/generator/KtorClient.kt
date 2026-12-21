@@ -282,7 +282,7 @@ private fun TypeSpec.Builder.addEndpoint(
                         range != null -> add("in %L..%L -> ", range.first, range.last)
                         else -> add("else -> ")
                     }
-                    add("%T(%N)\n", responseTypeName.nestedClass(case.name), responseName)
+                    add("%T(%N)\n", responseType.caseTypeName(responseTypeName, case), responseName)
                 }
                 // a status the spec doesn't define throws, like Ktor's `expectSuccess` does on an error status
                 if (responseType.cases.none { it.code == HttpCode.Default })
@@ -470,17 +470,20 @@ private class ClientResponseType(
     val spec: TypeSpec,
     /** in the order a status is matched: explicit codes, then ranges, then the rest */
     val cases: List<ClientResponseCase>,
-)
+) {
+    /** a single response is the response type itself, several are its nested classes */
+    fun caseTypeName(responseTypeName: ClassName, case: ClientResponseCase) =
+        if (cases.size == 1) responseTypeName else responseTypeName.nestedClass(case.name)
+}
 
 /**
- * The typed response of an endpoint: a sealed interface with a class per response, named like the cases of the Spring
- * server's `apiResponse`. A status the spec doesn't define falls back to `default`; without one, the generated function
- * throws. A status code the spec writes in an unknown form matches no status, so it gets no case.
+ * The typed response of an endpoint: a single class for a single response, otherwise a sealed interface with a class
+ * per response, named like the cases of the Spring server's `apiResponse`. A status the spec doesn't define falls back
+ * to `default`; without one, the generated function throws. A status code the spec writes in an unknown form matches
+ * no status, so it gets no case.
  */
 context(_: CodeGenContext)
 private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseType {
-    val nameResolver = NameConflictResolver(separator = "")
-    val sealedName = ClassName("", name)
     val responses = distinctResponses.filter { (code, _) -> code !is HttpCode.Unknown }
         .sortedBy { (code, _) ->
             when {
@@ -489,21 +492,41 @@ private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseTy
                 else -> 2
             }
         }
-    val caseSpecs = mutableListOf<TypeSpec>()
-    val cases = responses.map { (code, response) ->
-        val content = response.objOrNull
-        val case = ClientResponseCase(
+        .map { (code, response) -> code to response.objOrNull }
+
+    // like the Spring server's `apiResponse`: a single class for a single response, a sealed interface for several
+    responses.singleOrNull()?.also { (code, content) ->
+        val case = ClientResponseCase(name = name, code = code, bodyType = content.clientBodyTypeName())
+        val spec = buildClientResponseCase(
+            case = case,
+            description = content?.description,
+            superinterface = Poet.Lib.Client.Ktor.apiResponse,
+        )
+        return ClientResponseType(spec = spec, cases = listOf(case))
+    }
+    // without any response in the spec, there is nothing to check a status against: any status is taken
+    if (responses.isEmpty()) {
+        val case = ClientResponseCase(name = name, code = HttpCode.Default, bodyType = null)
+        val spec =
+            buildClientResponseCase(case = case, description = null, superinterface = Poet.Lib.Client.Ktor.apiResponse)
+        return ClientResponseType(spec = spec, cases = listOf(case))
+    }
+
+    val nameResolver = NameConflictResolver(separator = "")
+    val sealedName = ClassName("", name)
+    val cases = responses.map { (code, content) ->
+        ClientResponseCase(
             name = nameResolver.resolve(code.apiResponseName),
             code = code,
             bodyType = content.clientBodyTypeName(),
         )
-        caseSpecs += buildClientResponseCase(case = case, description = content?.description, superinterface = sealedName)
-        case
     }
     val spec = TypeSpec.interfaceBuilder(name)
         .addModifiers(KModifier.SEALED)
         .addSuperinterface(Poet.Lib.Client.Ktor.apiResponse)
-        .addTypes(caseSpecs)
+        .addTypes(responses.zip(cases) { (_, content), case ->
+            buildClientResponseCase(case = case, description = content?.description, superinterface = sealedName)
+        })
         .build()
     return ClientResponseType(spec = spec, cases = cases)
 }

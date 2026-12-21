@@ -80,7 +80,6 @@ The next build generates `UserDto` in `com.example.api.gen.model` and one API cl
 Calling the API with the Ktor client:
 
 ```kotlin
-import com.example.api.gen.client.UsersApi
 import com.example.api.gen.client.UsersApi.Companion.usersApi
 import de.quati.ogen.client.ktor.HttpClientOgen
 
@@ -97,10 +96,9 @@ val client = HttpClientOgen.Base(
     json = json,
 )
 
-// a case per response of the spec; a status it doesn't define throws Ktor's ResponseException
-when (val response = client.usersApi.getUser(userId = "42")) {
-    is UsersApi.GetUserResponse.Ok -> println(response.body().name) // UserDto
-}
+// the spec's only response; a status it doesn't define throws Ktor's ResponseException
+val response = client.usersApi.getUser(userId = "42")   // UsersApi.GetUserResponse
+val user: UserDto = response.body()
 ```
 
 Implementing it with Spring Boot:

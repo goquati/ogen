@@ -3,8 +3,6 @@ import de.quati.ogen.client.ktor.HttpClientOgen
 import de.quati.ogen.gen.client.UsersApi.Companion.usersApi
 import de.quati.ogen.gen.client.UsersApi.GetUserAvatarResponse
 import de.quati.ogen.gen.client.UsersApi.GetUserResponse
-import de.quati.ogen.gen.client.UsersApi.GetUsersResponse
-import de.quati.ogen.gen.client.UsersApi.DeleteUserResponse
 import de.quati.ogen.gen.model.ErrorDto
 import de.quati.ogen.gen.model.UserDto
 import io.kotest.matchers.shouldBe
@@ -85,7 +83,7 @@ class KtorClientApiResponseTest {
 
     @Test
     fun `status the spec does not list throws without default`() = runTest {
-        client.usersApi.deleteUser("1").shouldBeInstanceOf<DeleteUserResponse.NoContent>()
+        client.usersApi.deleteUser("1").status shouldBe HttpStatusCode.NoContent
         // a method the route doesn't allow
         val e = assertFailsWith<ClientRequestException> { client.usersApi.deleteUser("1") { method = HttpMethod.Patch } }
         e.response.status shouldBe HttpStatusCode.MethodNotAllowed
@@ -105,7 +103,7 @@ class KtorClientApiResponseTest {
 
     @Test
     fun `single response`() = runTest {
-        client.usersApi.getUsers().shouldBeInstanceOf<GetUsersResponse.Ok>()
+        client.usersApi.getUsers()
             .body() shouldBe listOf(UserDto(id = "1", name = "John"), UserDto(id = "2", name = "Jane"))
     }
 }
