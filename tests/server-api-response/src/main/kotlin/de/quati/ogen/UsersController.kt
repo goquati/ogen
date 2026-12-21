@@ -42,6 +42,8 @@ class UsersController : UsersApi {
         )
 
         "teapot" -> GetUserResponse.Default(status = HttpStatusCode.valueOf(418))
+        // Spring answers with its own error body, not with the spec's `Error`
+        "crash" -> error("unhandled")
         else -> GetUserResponse.NotFound(body = ErrorDto(message = "User $userId not found"))
     }
 

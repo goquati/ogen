@@ -10,6 +10,17 @@ internal sealed interface HttpCode {
     val value: String
     val defaultCode: Int
 
+    /** The status codes of a range like `5XX`; `null` for an explicit code, `default` and an unknown one. */
+    val range: IntRange?
+        get() = when (this) {
+            Information -> 100..199
+            Success -> 200..299
+            Redirection -> 300..399
+            ClientError -> 400..499
+            ServerError -> 500..599
+            Default, is Explicit, is Unknown -> null
+        }
+
     object Information : HttpCode {
         override val value = "1XX"
         override val defaultCode = 100

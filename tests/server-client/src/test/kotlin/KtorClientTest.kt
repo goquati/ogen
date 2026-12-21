@@ -2,6 +2,7 @@ package de.quati.ogen
 
 import de.quati.kotlin.util.toOption
 import de.quati.ogen.gen.client.DebugApi.Companion.debugApi
+import de.quati.ogen.gen.client.UsersApi
 import de.quati.ogen.gen.client.UsersApi.Companion.usersApi
 import de.quati.ogen.gen.search.client.SearchApi.Companion.searchApi
 import de.quati.ogen.gen.search.model.SearchRequestDto
@@ -19,8 +20,10 @@ import de.quati.ogen.client.ktor.FileUpload
 import de.quati.ogen.client.ktor.HttpClientOgen
 import de.quati.ogen.client.ktor.getOgenAuthNotes
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.auth.Auth
 import io.ktor.client.plugins.auth.providers.BasicAuthCredentials
 import io.ktor.client.plugins.auth.providers.basic
@@ -30,6 +33,7 @@ import io.ktor.client.request.forms.formData
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.util.reflect.typeInfo
 import kotlinx.coroutines.flow.toList
@@ -104,6 +108,38 @@ class KtorClientTest {
     }
 
     @Test
+    fun `test getUsers stream with an error status`(): TestResult = runTest {
+        // without the status check, the error body would be decoded as an item
+        val e = assertFailsWith<ClientRequestException> { clientPublic.usersApi.getUsersAsFlow().toList() }
+        e.response.status.value shouldBe 401
+    }
+
+    @Test
+    fun `test getUser typed responses`(): TestResult = runTest {
+        val userId = UserId("75897dbc-8dea-4d14-82c6-dd0ee2243cb3")
+        clientUser.usersApi.getUser(userId).shouldBeInstanceOf<UsersApi.GetUserResponse.Ok>()
+            .body().id shouldBe userId
+
+        // without the status check, the empty body of the 404 would be decoded as a user
+        clientUser.usersApi.getUser(UserId("65897dbc-8dea-4d14-82c6-dd0ee2243cb2"))
+            .shouldBeInstanceOf<UsersApi.GetUserResponse.NotFound>()
+            .check(expectedStatus = 404)
+
+        // a range carries the status
+        clientUser.usersApi.getUser(UserId("25897dbc-8dea-4d14-82c6-dd0ee2243cb1"))
+            .shouldBeInstanceOf<UsersApi.GetUserResponse.ServerError>()
+            .status shouldBe HttpStatusCode.ServiceUnavailable
+
+        // `default` takes a status the spec doesn't list
+        clientPublic.usersApi.getUser(userId).shouldBeInstanceOf<UsersApi.GetUserResponse.Default>()
+            .status shouldBe HttpStatusCode.Unauthorized
+
+        // without `default`, such a status throws
+        assertFailsWith<ClientRequestException> { clientPublic.usersApi.getUsers() }
+            .response.status shouldBe HttpStatusCode.Unauthorized
+    }
+
+    @Test
     fun `test getUsers`(): TestResult = runTest {
         val expectedBody = BodyData(
             status = 200,
@@ -156,8 +192,9 @@ class KtorClientTest {
             expectedBody = expectedBody,
         )
 
-        // no user
-        clientPublic.usersApi.getUsers().check(expectedStatus = 401)
+        // no user: a status the spec doesn't define
+        assertFailsWith<ClientRequestException> { clientPublic.usersApi.getUsers() }
+            .response.status.value shouldBe 401
     }
 
     @Test
@@ -438,9 +475,9 @@ class KtorClientTest {
 
     @Test
     fun `test QUERY method with a request body`(): TestResult = runTest {
-        clientPublic.searchApi.searchUsers(SearchRequestDto(term = "doe")).check(expectedStatus = 200)
+        clientPublic.searchApi.searchUsers(SearchRequestDto(term = "doe"))
             .body() shouldBe SearchResultDto(names = listOf("John Doe"))
-        clientPublic.searchApi.searchUsers(SearchRequestDto(term = "J", limit = 1.toOption())).check(expectedStatus = 200)
+        clientPublic.searchApi.searchUsers(SearchRequestDto(term = "J", limit = 1.toOption()))
             .body() shouldBe SearchResultDto(names = listOf("John Doe"))
     }
 

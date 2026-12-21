@@ -1,5 +1,6 @@
 package de.quati.ogen.plugin.intern.codegen.generator
 
+import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
@@ -7,6 +8,7 @@ import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.asClassName
@@ -27,9 +29,11 @@ import de.quati.ogen.plugin.intern.DirectorySyncService
 import de.quati.ogen.plugin.intern.codegen.CodeGenContext
 import de.quati.ogen.plugin.intern.codegen.Poet
 import de.quati.ogen.plugin.intern.codegen.getTypeName
+import de.quati.ogen.plugin.intern.codegen.oGenCapitalize
 import de.quati.ogen.plugin.intern.codegen.toParameterMapCodeBlock
 import de.quati.ogen.plugin.intern.model.ContentType
 import de.quati.ogen.plugin.intern.model.Endpoint
+import de.quati.ogen.plugin.intern.model.HttpCode
 import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 import de.quati.ogen.plugin.intern.model.essence
 
@@ -251,12 +255,16 @@ private fun TypeSpec.Builder.addEndpoint(
     val kdocWithoutReturn = endpoint.kdocCodeBlock(parameters, requestBodyInfo, includeReturn = false)
 
     responseBodyInfo?.also { info ->
+        val responseType = endpoint.buildClientResponseTypeSpec(name = funName.oGenCapitalize() + "Response")
+        addType(responseType.spec)
+        val responseTypeName = config.packageName.className(controllerName, responseType.spec.name!!)
+        val responseName = "response".makeDifferent(paramNames + acceptParamName)
         addFunction(funName) {
             kdocWithReturn?.also { addKdoc(it) }
             addParams {}
             addModifiers(KModifier.SUSPEND)
-            returns(Poet.Lib.Client.Ktor.httpResponseTyped.parameterizedBy(info.typeName))
-            addCode("val stmt = $funNamePrepare(\n")
+            returns(responseTypeName)
+            addCode("val %N = $funNamePrepare(\n", responseName)
             paramNames.forEach { paramName ->
                 addCode("    %N = %N,\n", paramName, paramName)
             }
@@ -264,8 +272,23 @@ private fun TypeSpec.Builder.addEndpoint(
                 "    $acceptParamName = %L,\n",
                 info.contentType?.let { Poet.Ktor.contentTypeCodeBlock(it) } ?: "null",
             )
-            addCode(")\n")
-            addCode("return stmt.execute().%T<%T>()", Poet.Lib.Client.Ktor.toTyped, info.typeName)
+            addCode(").execute()\n")
+            addCode {
+                beginControlFlow("return when (%N.status.value)", responseName)
+                responseType.cases.forEach { case ->
+                    val range = case.code.range
+                    when {
+                        case.code is HttpCode.Explicit -> add("%L -> ", case.code.code)
+                        range != null -> add("in %L..%L -> ", range.first, range.last)
+                        else -> add("else -> ")
+                    }
+                    add("%T(%N)\n", responseType.caseTypeName(responseTypeName, case), responseName)
+                }
+                // a status the spec doesn't define throws, like Ktor's `expectSuccess` does on an error status
+                if (responseType.cases.none { it.code == HttpCode.Default })
+                    add("else -> throw %N.%T()\n", responseName, Poet.Lib.Client.Ktor.toResponseException)
+                endControlFlow()
+            }
         }
     }
     responseStreamBodyInfo?.also { info ->
@@ -434,4 +457,145 @@ private fun CodeBlock.Builder.addRequestBody(info: RequestBodyInfo) {
         }
     })
     if (optional) endControlFlow()
+}
+
+private data class ClientResponseCase(
+    val name: String,
+    /** the status code or range it matches; [HttpCode.Default] matches any other status */
+    val code: HttpCode,
+    val bodyType: TypeName?,
+)
+
+private class ClientResponseType(
+    val spec: TypeSpec,
+    /** in the order a status is matched: explicit codes, then ranges, then the rest */
+    val cases: List<ClientResponseCase>,
+) {
+    /** a single response is the response type itself, several are its nested classes */
+    fun caseTypeName(responseTypeName: ClassName, case: ClientResponseCase) =
+        if (cases.size == 1) responseTypeName else responseTypeName.nestedClass(case.name)
+}
+
+/**
+ * The typed response of an endpoint: a single class for a single response, otherwise a sealed interface with a class
+ * per response, named like the cases of the Spring server's `apiResponse`. A status the spec doesn't define falls back
+ * to `default`; without one, the generated function throws. A status code the spec writes in an unknown form matches
+ * no status, so it gets no case.
+ */
+context(_: CodeGenContext)
+private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseType {
+    val responses = distinctResponses.filter { (code, _) -> code !is HttpCode.Unknown }
+        .sortedBy { (code, _) ->
+            when {
+                code is HttpCode.Explicit -> 0
+                code.range != null -> 1
+                else -> 2
+            }
+        }
+        .map { (code, response) -> code to response.objOrNull }
+
+    // like the Spring server's `apiResponse`: a single class for a single response, a sealed interface for several
+    responses.singleOrNull()?.also { (code, content) ->
+        val case = ClientResponseCase(name = name, code = code, bodyType = content.clientBodyTypeName())
+        val spec = buildClientResponseCase(
+            case = case,
+            description = content?.description,
+            superinterface = Poet.Lib.Client.Ktor.apiResponse,
+        )
+        return ClientResponseType(spec = spec, cases = listOf(case))
+    }
+    // without any response in the spec, there is nothing to check a status against: any status is taken
+    if (responses.isEmpty()) {
+        val case = ClientResponseCase(name = name, code = HttpCode.Default, bodyType = null)
+        val spec =
+            buildClientResponseCase(case = case, description = null, superinterface = Poet.Lib.Client.Ktor.apiResponse)
+        return ClientResponseType(spec = spec, cases = listOf(case))
+    }
+
+    val nameResolver = NameConflictResolver(separator = "")
+    val sealedName = ClassName("", name)
+    val cases = responses.map { (code, content) ->
+        ClientResponseCase(
+            name = nameResolver.resolve(code.apiResponseName),
+            code = code,
+            bodyType = content.clientBodyTypeName(),
+        )
+    }
+    val spec = TypeSpec.interfaceBuilder(name)
+        .addModifiers(KModifier.SEALED)
+        .addSuperinterface(Poet.Lib.Client.Ktor.apiResponse)
+        .addTypes(responses.zip(cases) { (_, content), case ->
+            buildClientResponseCase(case = case, description = content?.description, superinterface = sealedName)
+        })
+        .apply { addSuccessShortcuts(sealedName = sealedName, cases = cases) }
+        .build()
+    return ClientResponseType(spec = spec, cases = cases)
+}
+
+/**
+ * Shortcuts to the success case, for a caller who only wants that one (e.g. while trying out an API); only if there is
+ * exactly one, as with several (e.g. 200 and 202) it would be ambiguous which one is meant.
+ */
+private fun TypeSpec.Builder.addSuccessShortcuts(sealedName: ClassName, cases: List<ClientResponseCase>) {
+    val success = cases.singleOrNull { case ->
+        val code = case.code
+        code == HttpCode.Success || (code is HttpCode.Explicit && code.code in 200..299)
+    } ?: return
+    val successTypeName = sealedName.nestedClass(success.name)
+    addFunction(
+        FunSpec.builder("successOrNull")
+            .addKdoc("The [%L] response, or `null` for any other.", success.name)
+            .returns(successTypeName.copy(nullable = true))
+            .addStatement("return this as? %T", successTypeName)
+            .build()
+    )
+    if (success.bodyType != null)
+        addFunction(
+            FunSpec.builder("successBody")
+                .addKdoc(
+                    "The body of the [%L] response; any other throws the `ResponseException` Ktor's `expectSuccess` " +
+                        "would throw.",
+                    success.name,
+                )
+                .addModifiers(KModifier.SUSPEND)
+                .returns(success.bodyType)
+                .beginControlFlow("return when (this)")
+                .addStatement("is %T -> body()", successTypeName)
+                .addStatement("else -> throw raw.%T()", Poet.Lib.Client.Ktor.toResponseException)
+                .endControlFlow()
+                .build()
+        )
+}
+
+/**
+ * The type `body()` decodes a response's body as: that of its JSON content, as the generated code speaks JSON; `null`
+ * for a response without a body, a body that isn't JSON or one without a schema, which are left in the raw response.
+ */
+context(_: CodeGenContext)
+private fun Endpoint.Response.Content?.clientBodyTypeName(): TypeName? = this?.content
+    ?.firstOrNull { it.contentType is ContentType.Json && it.contentType.preferredType.essence !in streamContentTypes }
+    ?.schema?.getTypeName(withFlow = false)?.poet
+
+private fun buildClientResponseCase(
+    case: ClientResponseCase,
+    description: String?,
+    superinterface: TypeName,
+): TypeSpec {
+    val constructor = FunSpec.constructorBuilder()
+        .addParameter("raw", Poet.Ktor.httpResponse)
+    val builder = TypeSpec.classBuilder(case.name)
+        .addSuperinterface(superinterface)
+        .addProperty(PropertySpec.builder("raw", Poet.Ktor.httpResponse, KModifier.OVERRIDE).initializer("raw").build())
+    description?.takeIf { it.isNotBlank() }?.also { builder.addKdoc("%L", it) }
+    // decoded only when asked for, so a body that doesn't match the spec (e.g. a proxy's error page) throws there, and
+    // not before the caller has the case and its status; the response is held in memory, so it can be read again
+    if (case.bodyType != null)
+        builder.addFunction(
+            FunSpec.builder("body")
+                .addModifiers(KModifier.SUSPEND)
+                .returns(case.bodyType)
+                .addStatement("return raw.%T<%T>()", Poet.Ktor.Call.body, case.bodyType)
+                .build()
+        )
+    return builder.primaryConstructor(constructor.build()).build()
 }
