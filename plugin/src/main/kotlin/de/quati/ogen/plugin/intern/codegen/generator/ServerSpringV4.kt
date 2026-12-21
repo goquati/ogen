@@ -424,7 +424,8 @@ private fun TypeSpec.Builder.addCreateResponseFunctions(
             val responseType = response.objOrNull.bodyTypeName()
 
             addFunction("createResponse${code.value.oGenCapitalize()}") {
-                val castRequired = controllerResponseTypeName != responseType
+                // A response without a body is built as ResponseEntity<Unit>.
+                val castRequired = controllerResponseTypeName != (responseType ?: Unit::class.asClassName())
                 val statusCodeInt = when (code) {
                     is HttpCode.Explicit -> code.code
                     is HttpCode.Default -> code.defaultCode

@@ -75,8 +75,8 @@ subprojects {
 
         compilerOptions {
             allWarningsAsErrors = true
-            apiVersion.set(KotlinVersion.KOTLIN_2_2)
-            languageVersion.set(KotlinVersion.KOTLIN_2_2)
+            apiVersion.set(KotlinVersion.KOTLIN_2_3)
+            languageVersion.set(KotlinVersion.KOTLIN_2_3)
             freeCompilerArgs.add("-Xcontext-parameters")
         }
     }
