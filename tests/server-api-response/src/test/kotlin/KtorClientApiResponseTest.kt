@@ -1,0 +1,98 @@
+import de.quati.ogen.BaseApplication
+import de.quati.ogen.client.ktor.HttpClientOgen
+import de.quati.ogen.gen.client.UsersApi.Companion.usersApi
+import de.quati.ogen.gen.client.UsersApi.GetUserAvatarResponse
+import de.quati.ogen.gen.client.UsersApi.GetUserResponse
+import de.quati.ogen.gen.client.UsersApi.GetUsersResponse
+import de.quati.ogen.gen.client.UsersApi.DeleteUserResponse
+import de.quati.ogen.gen.model.ErrorDto
+import de.quati.ogen.gen.model.UserDto
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.statement.readRawBytes
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.test.runTest
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
+import kotlin.test.Test
+
+/** The Ktor client's typed responses against the Spring server's `apiResponse`, which sends a typed body per status. */
+@SpringBootTest(
+    classes = [BaseApplication::class],
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
+)
+class KtorClientApiResponseTest {
+    @LocalServerPort
+    private var port: Int = 0
+
+    private val client by lazy {
+        HttpClientOgen.Base(
+            httpClient = HttpClient(CIO) { install(ContentNegotiation) { json() } },
+            baseUrl = "http://localhost:$port",
+        )
+    }
+
+    @Test
+    fun `success with a body`() = runTest {
+        val response = client.usersApi.getUser("1").shouldBeInstanceOf<GetUserResponse.Ok>()
+        response.body shouldBe UserDto(id = "1", name = "John")
+        response.raw.headers["x-user-id"] shouldBe "1"
+    }
+
+    @Test
+    fun `error with a body of its own type`() = runTest {
+        client.usersApi.getUser("2").shouldBeInstanceOf<GetUserResponse.NotFound>()
+            .body shouldBe ErrorDto(message = "User 2 not found")
+    }
+
+    @Test
+    fun `error without a body`() = runTest {
+        client.usersApi.getUser("unauthorized").shouldBeInstanceOf<GetUserResponse.Unauthorized>()
+            .raw.headers["WWW-Authenticate"] shouldBe "Basic"
+    }
+
+    @Test
+    fun `status range carries the status`() = runTest {
+        val response = client.usersApi.getUser("error").shouldBeInstanceOf<GetUserResponse.ServerError>()
+        response.status shouldBe HttpStatusCode.ServiceUnavailable
+        response.body shouldBe ErrorDto(message = "service unavailable")
+    }
+
+    @Test
+    fun `status the spec does not list falls back to default`() = runTest {
+        client.usersApi.getUser("teapot").shouldBeInstanceOf<GetUserResponse.Default>()
+            .status.value shouldBe 418
+    }
+
+    @Test
+    fun `status the spec does not list is unexpected without default`() = runTest {
+        client.usersApi.deleteUser("1").shouldBeInstanceOf<DeleteUserResponse.NoContent>()
+        // a method the route doesn't allow
+        client.usersApi.deleteUser("1") { method = HttpMethod.Patch }
+            .shouldBeInstanceOf<DeleteUserResponse.Unexpected>()
+            .status shouldBe HttpStatusCode.MethodNotAllowed
+    }
+
+    @Test
+    fun `error of an operation whose success body is not JSON`() = runTest {
+        client.usersApi.getUserAvatar("2").shouldBeInstanceOf<GetUserAvatarResponse.NotFound>()
+            .body shouldBe ErrorDto(message = "User 2 not found")
+    }
+
+    @Test
+    fun `body that is not JSON stays in the raw response`() = runTest {
+        client.usersApi.getUserAvatar("1").shouldBeInstanceOf<GetUserAvatarResponse.Ok>()
+            .raw.readRawBytes().toList() shouldBe listOf<Byte>(1, 2, 3)
+    }
+
+    @Test
+    fun `single response`() = runTest {
+        client.usersApi.getUsers().shouldBeInstanceOf<GetUsersResponse.Ok>()
+            .body shouldBe listOf(UserDto(id = "1", name = "John"), UserDto(id = "2", name = "Jane"))
+    }
+}

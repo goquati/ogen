@@ -1,6 +1,6 @@
 package de.quati.ogen
 
-import de.quati.ogen.client.ktor.HttpResponseTyped
+import de.quati.ogen.client.ktor.ApiResponse
 import io.kotest.matchers.shouldBe
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.http.HttpMethod
@@ -143,11 +143,11 @@ fun WebTestClient.doMultipartRequest(
     }
 
 
-fun <T : Any> HttpResponseTyped<T>.check(
+fun <R : ApiResponse> R.check(
     expectedStatus: Int,
     expectedContentType: String? = null,
     expectedInput: String? = null,
-): HttpResponseTyped<T> {
+): R {
     status.value shouldBe expectedStatus
     if (expectedContentType != null)
         raw.headers["content-type"] shouldBe expectedContentType
@@ -156,13 +156,16 @@ fun <T : Any> HttpResponseTyped<T>.check(
     return this
 }
 
-suspend fun <T : Any> HttpResponseTyped<T>.check(
-    expectedBody: BodyData<T>,
+fun <R : ApiResponse> R.check(
+    expectedBody: BodyData<*>,
     expectedInput: String,
-): HttpResponseTyped<T> {
+): R {
     status.value shouldBe expectedBody.status
     raw.headers["input-data"] shouldBe expectedInput
     raw.headers["content-type"] shouldBe expectedBody.type
-    body() shouldBe expectedBody.content
+    body shouldBe expectedBody.content
     return this
 }
+
+/** The decoded body of a typed response's case; every case with a body has it as its property `body`. */
+val ApiResponse.body: Any? get() = javaClass.getMethod("getBody").invoke(this)

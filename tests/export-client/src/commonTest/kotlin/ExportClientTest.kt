@@ -1,11 +1,14 @@
 import de.quati.ogen.CustomerId
 import de.quati.ogen.client.ktor.HttpClientOgen
+import de.quati.ogen.export.gen.billing.client.InvoicesApi
 import de.quati.ogen.export.gen.billing.client.InvoicesApi.Companion.invoicesApi
 import de.quati.ogen.export.gen.billing.model.InvoiceModel
 import de.quati.ogen.export.gen.billing.model.IssueInvoiceRequestBodyModel
+import de.quati.ogen.export.gen.orders.client.OrdersApi
 import de.quati.ogen.export.gen.orders.client.OrdersApi.Companion.ordersApi
 import de.quati.ogen.export.gen.orders.model.OrderDto
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -25,12 +28,12 @@ import kotlin.uuid.Uuid
 class ExportClientTest {
     private val requests = mutableListOf<HttpRequestData>()
 
-    private fun client(response: String) = HttpClientOgen.Base(
+    private fun client(response: String, status: HttpStatusCode = HttpStatusCode.OK) = HttpClientOgen.Base(
         httpClient = HttpClient(MockEngine { request ->
             requests += request
             respond(
                 content = response,
-                status = HttpStatusCode.OK,
+                status = status,
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
         }) {
@@ -43,10 +46,12 @@ class ExportClientTest {
     fun issueInvoice() = runTest {
         val customerId = CustomerId(Uuid.parse("9df36116-ca51-45eb-9e2e-713d348f855a"))
         val client = client(
-            """{"id":"inv-1","customerId":"${customerId.value}","items":["a"],"createdAt":"2026-01-02T03:04:05Z"}"""
+            """{"id":"inv-1","customerId":"${customerId.value}","items":["a"],"createdAt":"2026-01-02T03:04:05Z"}""",
+            status = HttpStatusCode.Created,
         )
         client.invoicesApi.issueInvoice(IssueInvoiceRequestBodyModel(customerId = customerId, items = listOf("a")))
-            .body() shouldBe InvoiceModel(
+            .shouldBeInstanceOf<InvoicesApi.IssueInvoiceResponse.Created>()
+            .body shouldBe InvoiceModel(
             id = "inv-1",
             customerId = customerId,
             items = listOf("a"),
@@ -59,8 +64,9 @@ class ExportClientTest {
 
     @Test
     fun getOrders() = runTest {
-        client("""[{"id":"o-1","amount":5}]""").ordersApi.getOrders().body() shouldBe
-                listOf(OrderDto(id = "o-1", amount = 5))
+        client("""[{"id":"o-1","amount":5}]""").ordersApi.getOrders()
+            .shouldBeInstanceOf<OrdersApi.GetOrdersResponse.Ok>()
+            .body shouldBe listOf(OrderDto(id = "o-1", amount = 5))
         requests.single().url.encodedPath shouldBe "/orders"
     }
 }

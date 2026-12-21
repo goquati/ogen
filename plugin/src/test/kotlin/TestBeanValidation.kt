@@ -260,7 +260,7 @@ class TestBeanValidation {
         // each message chooses its `boundary`, so it is left out everywhere
         assertContains(api, "produces = [\"multipart/mixed\"], consumes = [\"multipart/form-data\"],")
         val client = files.file("MediaTypeParametersClient.kt")
-        assertContains(client, "fun postJsonWithCharset(leafDto: LeafDto, block: HttpRequestBuilder.() -> Unit = {}): HttpResponseTyped<LeafDto>")
+        assertContains(client, "fun postJsonWithCharset(leafDto: LeafDto, block: HttpRequestBuilder.() -> Unit = {}): PostJsonWithCharsetResponse")
         assertContains(client, "this.contentType(ContentType.parse(\"application/json; charset=utf-8\"))")
         assertContains(client, "fun postMultipartWithBoundary(title: String,")
         assertContains(client, "acceptContentType = ContentType.parse(\"multipart/mixed\")")

@@ -1,5 +1,6 @@
 package de.quati.ogen.plugin.intern.codegen.generator
 
+import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
@@ -7,6 +8,7 @@ import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
+import com.squareup.kotlinpoet.PropertySpec
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.asClassName
@@ -27,9 +29,11 @@ import de.quati.ogen.plugin.intern.DirectorySyncService
 import de.quati.ogen.plugin.intern.codegen.CodeGenContext
 import de.quati.ogen.plugin.intern.codegen.Poet
 import de.quati.ogen.plugin.intern.codegen.getTypeName
+import de.quati.ogen.plugin.intern.codegen.oGenCapitalize
 import de.quati.ogen.plugin.intern.codegen.toParameterMapCodeBlock
 import de.quati.ogen.plugin.intern.model.ContentType
 import de.quati.ogen.plugin.intern.model.Endpoint
+import de.quati.ogen.plugin.intern.model.HttpCode
 import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 import de.quati.ogen.plugin.intern.model.essence
 
@@ -251,12 +255,16 @@ private fun TypeSpec.Builder.addEndpoint(
     val kdocWithoutReturn = endpoint.kdocCodeBlock(parameters, requestBodyInfo, includeReturn = false)
 
     responseBodyInfo?.also { info ->
+        val responseType = endpoint.buildClientResponseTypeSpec(name = funName.oGenCapitalize() + "Response")
+        addType(responseType.spec)
+        val responseTypeName = config.packageName.className(controllerName, responseType.spec.name!!)
+        val responseName = "response".makeDifferent(paramNames + acceptParamName)
         addFunction(funName) {
             kdocWithReturn?.also { addKdoc(it) }
             addParams {}
             addModifiers(KModifier.SUSPEND)
-            returns(Poet.Lib.Client.Ktor.httpResponseTyped.parameterizedBy(info.typeName))
-            addCode("val stmt = $funNamePrepare(\n")
+            returns(responseTypeName)
+            addCode("val %N = $funNamePrepare(\n", responseName)
             paramNames.forEach { paramName ->
                 addCode("    %N = %N,\n", paramName, paramName)
             }
@@ -264,8 +272,27 @@ private fun TypeSpec.Builder.addEndpoint(
                 "    $acceptParamName = %L,\n",
                 info.contentType?.let { Poet.Ktor.contentTypeCodeBlock(it) } ?: "null",
             )
-            addCode(")\n")
-            addCode("return stmt.execute().%T<%T>()", Poet.Lib.Client.Ktor.toTyped, info.typeName)
+            addCode(").execute()\n")
+            addCode {
+                beginControlFlow("return when (%N.status.value)", responseName)
+                responseType.cases.forEach { case ->
+                    val range = case.code.range
+                    when {
+                        case.code is HttpCode.Explicit -> add("%L -> ", case.code.code)
+                        range != null -> add("in %L..%L -> ", range.first, range.last)
+                        else -> add("else -> ")
+                    }
+                    val caseTypeName = responseTypeName.nestedClass(case.name)
+                    if (case.bodyType == null)
+                        add("%T(%N)\n", caseTypeName, responseName)
+                    else
+                        add(
+                            "%T(%N, %N.%T<%T>())\n",
+                            caseTypeName, responseName, responseName, Poet.Ktor.Call.body, case.bodyType,
+                        )
+                }
+                endControlFlow()
+            }
         }
     }
     responseStreamBodyInfo?.also { info ->
@@ -434,4 +461,89 @@ private fun CodeBlock.Builder.addRequestBody(info: RequestBodyInfo) {
         }
     })
     if (optional) endControlFlow()
+}
+
+private data class ClientResponseCase(
+    val name: String,
+    /** the status code or range it matches; [HttpCode.Default] (and the fallback case) match any other status */
+    val code: HttpCode,
+    val bodyType: TypeName?,
+)
+
+private class ClientResponseType(
+    val spec: TypeSpec,
+    /** in the order a status is matched: explicit codes, then ranges, then the rest */
+    val cases: List<ClientResponseCase>,
+)
+
+/**
+ * The typed response of an endpoint: a sealed interface with a class per response, named like the cases of the Spring
+ * server's `apiResponse`. A status the spec doesn't define falls back to `default`, or to an `Unexpected` case if the
+ * spec has none; a status code the spec writes in an unknown form matches no status, so it gets no case.
+ */
+context(_: CodeGenContext)
+private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseType {
+    val nameResolver = NameConflictResolver(separator = "")
+    val sealedName = ClassName("", name)
+    val responses = distinctResponses.filter { (code, _) -> code !is HttpCode.Unknown }
+        .sortedBy { (code, _) ->
+            when {
+                code is HttpCode.Explicit -> 0
+                code.range != null -> 1
+                else -> 2
+            }
+        }
+    val caseSpecs = mutableListOf<TypeSpec>()
+    val cases = responses.map { (code, response) ->
+        val content = response.objOrNull
+        val case = ClientResponseCase(
+            name = nameResolver.resolve(code.apiResponseName),
+            code = code,
+            bodyType = content.clientBodyTypeName(),
+        )
+        caseSpecs += buildClientResponseCase(case = case, description = content?.description, superinterface = sealedName)
+        case
+    }.toMutableList()
+    if (cases.none { it.code == HttpCode.Default }) {
+        val case = ClientResponseCase(name = nameResolver.resolve("Unexpected"), code = HttpCode.Default, bodyType = null)
+        cases += case
+        caseSpecs += buildClientResponseCase(
+            case = case,
+            description = "A status the spec doesn't define for this operation.",
+            superinterface = sealedName,
+        )
+    }
+    val spec = TypeSpec.interfaceBuilder(name)
+        .addModifiers(KModifier.SEALED)
+        .addSuperinterface(Poet.Lib.Client.Ktor.apiResponse)
+        .addTypes(caseSpecs)
+        .build()
+    return ClientResponseType(spec = spec, cases = cases)
+}
+
+/**
+ * The type a response's body is decoded as: that of its JSON content, as the generated code speaks JSON; `null` for a
+ * response without a body, a body that isn't JSON or one without a schema, which are left in the raw response.
+ */
+context(_: CodeGenContext)
+private fun Endpoint.Response.Content?.clientBodyTypeName(): TypeName? = this?.content
+    ?.firstOrNull { it.contentType is ContentType.Json && it.contentType.preferredType.essence !in streamContentTypes }
+    ?.schema?.getTypeName(withFlow = false)?.poet
+
+private fun buildClientResponseCase(
+    case: ClientResponseCase,
+    description: String?,
+    superinterface: TypeName,
+): TypeSpec {
+    val constructor = FunSpec.constructorBuilder()
+        .addParameter("raw", Poet.Ktor.httpResponse)
+    val builder = TypeSpec.classBuilder(case.name)
+        .addSuperinterface(superinterface)
+        .addProperty(PropertySpec.builder("raw", Poet.Ktor.httpResponse, KModifier.OVERRIDE).initializer("raw").build())
+    description?.takeIf { it.isNotBlank() }?.also { builder.addKdoc("%L", it) }
+    if (case.bodyType != null) {
+        constructor.addParameter("body", case.bodyType)
+        builder.addProperty(PropertySpec.builder("body", case.bodyType).initializer("body").build())
+    }
+    return builder.primaryConstructor(constructor.build()).build()
 }

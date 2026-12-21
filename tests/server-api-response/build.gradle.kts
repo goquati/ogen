@@ -26,10 +26,13 @@ dependencies {
     implementation(libs.bundles.kotlinx.serialization)
     implementation("de.quati.ogen:core:1.0.0-SNAPSHOT")
     implementation("de.quati.ogen:server-spring:1.0.0-SNAPSHOT")
+    implementation("de.quati.ogen:client-ktor:1.0.0-SNAPSHOT")
+    implementation(libs.bundles.ktor.client)
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation(kotlin("test"))
     testImplementation(libs.kotest)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test")
 }
 
 kotlin {
@@ -55,6 +58,8 @@ ogen {
         serverSpringV4 {
             apiResponse = true
         }
+        // the client's typed responses against a server that sends a typed body per status
+        clientKtor {}
     }
 }
 

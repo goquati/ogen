@@ -1,0 +1,57 @@
+# Ktor Client
+
+`clientKtor {}` generates one class per tag (e.g. `UsersApi`) with a `suspend` function per operation. It runs on
+every Kotlin platform Ktor supports and needs the `de.quati.ogen:client-ktor` library.
+
+```kotlin
+clientKtor {
+    packageName = "com.example.api.gen.client" // default: <packageName>.client
+    postfix = "Api"                            // default
+}
+```
+
+## Typed responses
+
+Every function returns a sealed interface generated for its operation, with one class per response the spec defines,
+named like the cases of the Spring server's [typed responses](spring-server.md#typed-responses) (`Ok`, `NotFound`,
+`ServerError` for `5XX`, `Default`, …). They implement `de.quati.ogen.client.ktor.ApiResponse`, which gives every
+case the `raw` Ktor `HttpResponse` and its `status`.
+
+```yaml
+responses:
+  '200': { description: the user, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+  '404': { description: not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  '5XX': { description: server error }
+```
+
+```kotlin
+when (val response = client.usersApi.getUser(userId = "42")) {
+    is UsersApi.GetUserResponse.Ok -> response.body                // UserDto
+    is UsersApi.GetUserResponse.NotFound -> response.body.message  // ErrorDto
+    is UsersApi.GetUserResponse.ServerError -> response.status     // any status of 500..599
+    is UsersApi.GetUserResponse.Unexpected -> response.raw         // a status the spec doesn't define
+}
+```
+
+- The status of the response picks the case: an explicit code (`404`) before a range (`5XX`), and any other status
+  goes to the `default` response, or to `Unexpected` if the spec has none. A status code the spec writes in an
+  unknown form gets no case.
+- A case's `body` is decoded with the type of its own response, so an error body is never decoded as the success type.
+  A response without a body has no `body`; neither has one whose body isn't JSON (e.g. `image/png`) or has no schema:
+  read it from `raw` (e.g. `response.raw.readRawBytes()`).
+- The response is read completely before the function returns, so `raw` can still be read afterwards.
+- With Ktor's `expectSuccess = true`, Ktor throws on an error status before the client sees it; leave it off to get
+  the typed error cases.
+
+## Streamed responses
+
+An operation whose success response offers `application/x-ndjson` (or `application/ndjson`) with an array schema also
+gets a function `<operation>AsFlow` that returns a `Flow` of the items, read line by line as they arrive. An error
+status throws the `ResponseException` Ktor's `expectSuccess` would throw (`ClientRequestException` for `4XX`,
+`ServerResponseException` for `5XX`, …), with the error body as its text.
+
+## The raw request
+
+For each operation, `prepare<Operation>` returns the Ktor `HttpStatement` without executing it, e.g. to read a large
+body as a stream. Every function takes a trailing `block: HttpRequestBuilder.() -> Unit` to change the request, e.g.
+to add a header.

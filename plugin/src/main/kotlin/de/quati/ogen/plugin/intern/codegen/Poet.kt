@@ -121,11 +121,10 @@ internal object Poet {
             object Ktor {
                 private val packageName get() = PackageName("de.quati.ogen.client.ktor")
 
-                val httpResponseTyped = packageName.className("HttpResponseTyped")
+                val apiResponse = packageName.className("ApiResponse")
                 val fileUpload = packageName.className("FileUpload")
                 val httpClientOgen = packageName.className("HttpClientOgen")
                 val bodyAsFlow = packageName.className("bodyAsFlow")
-                val toTyped = (packageName + "HttpResponseTyped" + "Companion").className("toTyped")
                 val ogenAuthAttr = packageName.className("ogenAuthAttr")
             }
         }

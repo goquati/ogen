@@ -80,6 +80,7 @@ The next build generates `UserDto` in `com.example.api.gen.model` and one API cl
 Calling the API with the Ktor client:
 
 ```kotlin
+import com.example.api.gen.client.UsersApi
 import com.example.api.gen.client.UsersApi.Companion.usersApi
 import de.quati.ogen.client.ktor.HttpClientOgen
 
@@ -96,8 +97,10 @@ val client = HttpClientOgen.Base(
     json = json,
 )
 
-val response = client.usersApi.getUser(userId = "42")   // HttpResponseTyped<UserDto>
-val user: UserDto = response.body()
+when (val response = client.usersApi.getUser(userId = "42")) {  // UsersApi.GetUserResponse
+    is UsersApi.GetUserResponse.Ok -> println(response.body.name)   // UserDto
+    is UsersApi.GetUserResponse.Unexpected -> println(response.status) // a status the spec doesn't define
+}
 ```
 
 Implementing it with Spring Boot:
@@ -187,7 +190,7 @@ ogen {
             apiResponse = true
         }
 
-        // Optional: Generate Ktor Client
+        // Optional: Generate Ktor Client, see docs/ktor-client.md
         clientKtor {}
     }
 }
@@ -273,6 +276,7 @@ setting that shapes the models must then be the same in both modules: type and s
 
 - [Models](docs/models.md): property names, objects and `additionalProperties`, Bean Validation
 - [Spring Boot Server](docs/spring-server.md): security context, typed responses, request bodies, the QUERY method
+- [Ktor Client](docs/ktor-client.md): typed responses per status code, streamed responses, the raw request
 - [Validator](docs/validator.md): naming conventions, all rules with their default severities, rule sets
 
 ## Tasks
