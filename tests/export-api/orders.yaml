@@ -22,6 +22,11 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Order'
+            application/x-ndjson:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
 components:
   schemas:
     Order:

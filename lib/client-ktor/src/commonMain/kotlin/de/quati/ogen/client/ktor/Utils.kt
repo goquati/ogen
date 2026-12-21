@@ -14,7 +14,7 @@ import io.ktor.http.isSuccess
 import io.ktor.util.AttributeKey
 import io.ktor.utils.io.readLine
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 
 public val ogenAuthAttr: AttributeKey<List<SecurityRequirement>> = AttributeKey("ogenAuth")
 
@@ -31,14 +31,16 @@ public suspend fun <T, CLIENT : HttpClientOgen> CLIENT.use(
  * The items of a streamed (`application/x-ndjson`) response, one per line. A status that isn't a success throws the
  * [ResponseException] Ktor's `expectSuccess` would throw, instead of reading the error body as items.
  */
-public inline fun <reified T> HttpClientOgen.bodyAsFlow(stmt: HttpStatement): Flow<T> = flow {
+public inline fun <reified T> HttpClientOgen.bodyAsFlow(stmt: HttpStatement): Flow<T> = channelFlow {
+    // a channelFlow, as Ktor may run the block in another coroutine (on the engine's dispatcher, the default off the
+    // JVM), where a plain flow's `emit` violates the flow invariant
     stmt.execute { res ->
         if (!res.status.isSuccess()) throw res.toResponseException()
         val channel = res.bodyAsChannel()
         while (true) {
             val line = channel.readLine() ?: break
             if (line.isBlank()) continue
-            emit(json.decodeFromString<T>(line))
+            send(json.decodeFromString<T>(line))
         }
     }
 }
