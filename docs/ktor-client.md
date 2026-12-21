@@ -46,6 +46,21 @@ when (val response = client.usersApi.getUser(userId = "42")) {
 - With Ktor's `expectSuccess = true`, Ktor throws on an error status before the client sees it; leave it off to get
   the typed error cases.
 
+### The success case only
+
+When only the success response matters, e.g. while trying out an API, a sealed response with exactly one success case
+(an explicit `2xx` code or `2XX`) offers shortcuts to it:
+
+```kotlin
+val user: UserDto = client.usersApi.getUser(userId = "42").successBody()  // any other response throws
+val ok: UsersApi.GetUserResponse.Ok? = client.usersApi.getUser(userId = "42").successOrNull()
+```
+
+`successBody()` throws the `ResponseException` Ktor's `expectSuccess` would throw for any other response, with its
+body as text; it exists only if the success response has a JSON body. With several success responses (e.g. `200` and
+`202`), there are no shortcuts, as it would be ambiguous which one is meant. A single response needs none: its class
+has `body()` itself.
+
 ## Streamed responses
 
 An operation whose success response offers `application/x-ndjson` (or `application/ndjson`) with an array schema also

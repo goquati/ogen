@@ -527,8 +527,44 @@ private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseTy
         .addTypes(responses.zip(cases) { (_, content), case ->
             buildClientResponseCase(case = case, description = content?.description, superinterface = sealedName)
         })
+        .apply { addSuccessShortcuts(sealedName = sealedName, cases = cases) }
         .build()
     return ClientResponseType(spec = spec, cases = cases)
+}
+
+/**
+ * Shortcuts to the success case, for a caller who only wants that one (e.g. while trying out an API); only if there is
+ * exactly one, as with several (e.g. 200 and 202) it would be ambiguous which one is meant.
+ */
+private fun TypeSpec.Builder.addSuccessShortcuts(sealedName: ClassName, cases: List<ClientResponseCase>) {
+    val success = cases.singleOrNull { case ->
+        val code = case.code
+        code == HttpCode.Success || (code is HttpCode.Explicit && code.code in 200..299)
+    } ?: return
+    val successTypeName = sealedName.nestedClass(success.name)
+    addFunction(
+        FunSpec.builder("successOrNull")
+            .addKdoc("The [%L] response, or `null` for any other.", success.name)
+            .returns(successTypeName.copy(nullable = true))
+            .addStatement("return this as? %T", successTypeName)
+            .build()
+    )
+    if (success.bodyType != null)
+        addFunction(
+            FunSpec.builder("successBody")
+                .addKdoc(
+                    "The body of the [%L] response; any other throws the `ResponseException` Ktor's `expectSuccess` " +
+                        "would throw.",
+                    success.name,
+                )
+                .addModifiers(KModifier.SUSPEND)
+                .returns(success.bodyType)
+                .beginControlFlow("return when (this)")
+                .addStatement("is %T -> body()", successTypeName)
+                .addStatement("else -> throw raw.%T()", Poet.Lib.Client.Ktor.toResponseException)
+                .endControlFlow()
+                .build()
+        )
 }
 
 /**

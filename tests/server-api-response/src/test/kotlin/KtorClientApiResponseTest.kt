@@ -102,6 +102,20 @@ class KtorClientApiResponseTest {
     }
 
     @Test
+    fun `shortcuts to the success case`() = runTest {
+        client.usersApi.getUser("1").successBody() shouldBe UserDto(id = "1", name = "John")
+        client.usersApi.getUser("1").successOrNull()?.raw?.headers?.get("x-user-id") shouldBe "1"
+
+        client.usersApi.getUser("2").successOrNull() shouldBe null
+        val e = assertFailsWith<ClientRequestException> { client.usersApi.getUser("2").successBody() }
+        e.response.status shouldBe HttpStatusCode.NotFound
+        e.message shouldContain "User 2 not found"
+
+        // a success body that isn't JSON has no `successBody()`
+        client.usersApi.getUserAvatar("1").successOrNull()?.raw?.readRawBytes()?.toList() shouldBe listOf<Byte>(1, 2, 3)
+    }
+
+    @Test
     fun `single response`() = runTest {
         client.usersApi.getUsers()
             .body() shouldBe listOf(UserDto(id = "1", name = "John"), UserDto(id = "2", name = "Jane"))
