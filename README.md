@@ -98,7 +98,7 @@ val client = HttpClientOgen.Base(
 )
 
 when (val response = client.usersApi.getUser(userId = "42")) {  // UsersApi.GetUserResponse
-    is UsersApi.GetUserResponse.Ok -> println(response.body.name)   // UserDto
+    is UsersApi.GetUserResponse.Ok -> println(response.body().name) // UserDto
     is UsersApi.GetUserResponse.Unexpected -> println(response.status) // a status the spec doesn't define
 }
 ```

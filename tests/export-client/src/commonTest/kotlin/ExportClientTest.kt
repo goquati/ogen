@@ -51,7 +51,7 @@ class ExportClientTest {
         )
         client.invoicesApi.issueInvoice(IssueInvoiceRequestBodyModel(customerId = customerId, items = listOf("a")))
             .shouldBeInstanceOf<InvoicesApi.IssueInvoiceResponse.Created>()
-            .body shouldBe InvoiceModel(
+            .body() shouldBe InvoiceModel(
             id = "inv-1",
             customerId = customerId,
             items = listOf("a"),
@@ -66,7 +66,7 @@ class ExportClientTest {
     fun getOrders() = runTest {
         client("""[{"id":"o-1","amount":5}]""").ordersApi.getOrders()
             .shouldBeInstanceOf<OrdersApi.GetOrdersResponse.Ok>()
-            .body shouldBe listOf(OrderDto(id = "o-1", amount = 5))
+            .body() shouldBe listOf(OrderDto(id = "o-1", amount = 5))
         requests.single().url.encodedPath shouldBe "/orders"
     }
 }

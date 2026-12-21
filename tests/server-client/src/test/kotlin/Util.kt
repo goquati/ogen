@@ -1,6 +1,7 @@
 package de.quati.ogen
 
 import de.quati.ogen.client.ktor.ApiResponse
+import io.ktor.client.call.body
 import io.kotest.matchers.shouldBe
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.http.HttpMethod
@@ -156,16 +157,14 @@ fun <R : ApiResponse> R.check(
     return this
 }
 
-fun <R : ApiResponse> R.check(
-    expectedBody: BodyData<*>,
+/** Checks the body as decoded with the type of [expectedBody]'s content. */
+suspend inline fun <R : ApiResponse, reified T> R.check(
+    expectedBody: BodyData<T>,
     expectedInput: String,
 ): R {
     status.value shouldBe expectedBody.status
     raw.headers["input-data"] shouldBe expectedInput
     raw.headers["content-type"] shouldBe expectedBody.type
-    body shouldBe expectedBody.content
+    raw.body<T>() shouldBe expectedBody.content
     return this
 }
-
-/** The decoded body of a typed response's case; every case with a body has it as its property `body`. */
-val ApiResponse.body: Any? get() = javaClass.getMethod("getBody").invoke(this)

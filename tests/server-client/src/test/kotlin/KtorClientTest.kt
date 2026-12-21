@@ -119,7 +119,7 @@ class KtorClientTest {
     fun `test getUser typed responses`(): TestResult = runTest {
         val userId = UserId("75897dbc-8dea-4d14-82c6-dd0ee2243cb3")
         clientUser.usersApi.getUser(userId).shouldBeInstanceOf<UsersApi.GetUserResponse.Ok>()
-            .body.id shouldBe userId
+            .body().id shouldBe userId
 
         // without the status check, the empty body of the 404 would be decoded as a user
         clientUser.usersApi.getUser(UserId("65897dbc-8dea-4d14-82c6-dd0ee2243cb2"))
@@ -477,10 +477,10 @@ class KtorClientTest {
     fun `test QUERY method with a request body`(): TestResult = runTest {
         clientPublic.searchApi.searchUsers(SearchRequestDto(term = "doe"))
             .shouldBeInstanceOf<SearchApi.SearchUsersResponse.Ok>()
-            .body shouldBe SearchResultDto(names = listOf("John Doe"))
+            .body() shouldBe SearchResultDto(names = listOf("John Doe"))
         clientPublic.searchApi.searchUsers(SearchRequestDto(term = "J", limit = 1.toOption()))
             .shouldBeInstanceOf<SearchApi.SearchUsersResponse.Ok>()
-            .body shouldBe SearchResultDto(names = listOf("John Doe"))
+            .body() shouldBe SearchResultDto(names = listOf("John Doe"))
     }
 
     @Test

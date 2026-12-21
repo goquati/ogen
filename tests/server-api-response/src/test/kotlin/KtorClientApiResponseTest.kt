@@ -8,10 +8,12 @@ import de.quati.ogen.gen.client.UsersApi.DeleteUserResponse
 import de.quati.ogen.gen.model.ErrorDto
 import de.quati.ogen.gen.model.UserDto
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import kotlin.test.Test
+import kotlin.test.assertFails
 
 /** The Ktor client's typed responses against the Spring server's `apiResponse`, which sends a typed body per status. */
 @SpringBootTest(
@@ -40,14 +43,14 @@ class KtorClientApiResponseTest {
     @Test
     fun `success with a body`() = runTest {
         val response = client.usersApi.getUser("1").shouldBeInstanceOf<GetUserResponse.Ok>()
-        response.body shouldBe UserDto(id = "1", name = "John")
+        response.body() shouldBe UserDto(id = "1", name = "John")
         response.raw.headers["x-user-id"] shouldBe "1"
     }
 
     @Test
     fun `error with a body of its own type`() = runTest {
         client.usersApi.getUser("2").shouldBeInstanceOf<GetUserResponse.NotFound>()
-            .body shouldBe ErrorDto(message = "User 2 not found")
+            .body() shouldBe ErrorDto(message = "User 2 not found")
     }
 
     @Test
@@ -60,7 +63,16 @@ class KtorClientApiResponseTest {
     fun `status range carries the status`() = runTest {
         val response = client.usersApi.getUser("error").shouldBeInstanceOf<GetUserResponse.ServerError>()
         response.status shouldBe HttpStatusCode.ServiceUnavailable
-        response.body shouldBe ErrorDto(message = "service unavailable")
+        response.body() shouldBe ErrorDto(message = "service unavailable")
+    }
+
+    @Test
+    fun `body that does not match the spec throws only when it is read`() = runTest {
+        // a 500 with Spring's own error body lacks the `message` of `Error`: the case still comes back with its status
+        val response = client.usersApi.getUser("crash").shouldBeInstanceOf<GetUserResponse.ServerError>()
+        response.status shouldBe HttpStatusCode.InternalServerError
+        assertFails { response.body() }
+        response.raw.bodyAsText() shouldContain "\"status\":500"
     }
 
     @Test
@@ -81,7 +93,7 @@ class KtorClientApiResponseTest {
     @Test
     fun `error of an operation whose success body is not JSON`() = runTest {
         client.usersApi.getUserAvatar("2").shouldBeInstanceOf<GetUserAvatarResponse.NotFound>()
-            .body shouldBe ErrorDto(message = "User 2 not found")
+            .body() shouldBe ErrorDto(message = "User 2 not found")
     }
 
     @Test
@@ -93,6 +105,6 @@ class KtorClientApiResponseTest {
     @Test
     fun `single response`() = runTest {
         client.usersApi.getUsers().shouldBeInstanceOf<GetUsersResponse.Ok>()
-            .body shouldBe listOf(UserDto(id = "1", name = "John"), UserDto(id = "2", name = "Jane"))
+            .body() shouldBe listOf(UserDto(id = "1", name = "John"), UserDto(id = "2", name = "Jane"))
     }
 }

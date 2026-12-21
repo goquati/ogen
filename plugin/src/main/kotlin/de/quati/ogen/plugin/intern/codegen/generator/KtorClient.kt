@@ -282,14 +282,7 @@ private fun TypeSpec.Builder.addEndpoint(
                         range != null -> add("in %L..%L -> ", range.first, range.last)
                         else -> add("else -> ")
                     }
-                    val caseTypeName = responseTypeName.nestedClass(case.name)
-                    if (case.bodyType == null)
-                        add("%T(%N)\n", caseTypeName, responseName)
-                    else
-                        add(
-                            "%T(%N, %N.%T<%T>())\n",
-                            caseTypeName, responseName, responseName, Poet.Ktor.Call.body, case.bodyType,
-                        )
+                    add("%T(%N)\n", responseTypeName.nestedClass(case.name), responseName)
                 }
                 endControlFlow()
             }
@@ -522,8 +515,8 @@ private fun Endpoint.buildClientResponseTypeSpec(name: String): ClientResponseTy
 }
 
 /**
- * The type a response's body is decoded as: that of its JSON content, as the generated code speaks JSON; `null` for a
- * response without a body, a body that isn't JSON or one without a schema, which are left in the raw response.
+ * The type `body()` decodes a response's body as: that of its JSON content, as the generated code speaks JSON; `null`
+ * for a response without a body, a body that isn't JSON or one without a schema, which are left in the raw response.
  */
 context(_: CodeGenContext)
 private fun Endpoint.Response.Content?.clientBodyTypeName(): TypeName? = this?.content
@@ -541,9 +534,15 @@ private fun buildClientResponseCase(
         .addSuperinterface(superinterface)
         .addProperty(PropertySpec.builder("raw", Poet.Ktor.httpResponse, KModifier.OVERRIDE).initializer("raw").build())
     description?.takeIf { it.isNotBlank() }?.also { builder.addKdoc("%L", it) }
-    if (case.bodyType != null) {
-        constructor.addParameter("body", case.bodyType)
-        builder.addProperty(PropertySpec.builder("body", case.bodyType).initializer("body").build())
-    }
+    // decoded only when asked for, so a body that doesn't match the spec (e.g. a proxy's error page) throws there, and
+    // not before the caller has the case and its status; the response is held in memory, so it can be read again
+    if (case.bodyType != null)
+        builder.addFunction(
+            FunSpec.builder("body")
+                .addModifiers(KModifier.SUSPEND)
+                .returns(case.bodyType)
+                .addStatement("return raw.%T<%T>()", Poet.Ktor.Call.body, case.bodyType)
+                .build()
+        )
     return builder.primaryConstructor(constructor.build()).build()
 }

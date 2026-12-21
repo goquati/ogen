@@ -26,8 +26,8 @@ responses:
 
 ```kotlin
 when (val response = client.usersApi.getUser(userId = "42")) {
-    is UsersApi.GetUserResponse.Ok -> response.body                // UserDto
-    is UsersApi.GetUserResponse.NotFound -> response.body.message  // ErrorDto
+    is UsersApi.GetUserResponse.Ok -> response.body()              // UserDto
+    is UsersApi.GetUserResponse.NotFound -> response.body().message // ErrorDto
     is UsersApi.GetUserResponse.ServerError -> response.status     // any status of 500..599
     is UsersApi.GetUserResponse.Unexpected -> response.raw         // a status the spec doesn't define
 }
@@ -36,10 +36,12 @@ when (val response = client.usersApi.getUser(userId = "42")) {
 - The status of the response picks the case: an explicit code (`404`) before a range (`5XX`), and any other status
   goes to the `default` response, or to `Unexpected` if the spec has none. A status code the spec writes in an
   unknown form gets no case.
-- A case's `body` is decoded with the type of its own response, so an error body is never decoded as the success type.
-  A response without a body has no `body`; neither has one whose body isn't JSON (e.g. `image/png`) or has no schema:
-  read it from `raw` (e.g. `response.raw.readRawBytes()`).
-- The response is read completely before the function returns, so `raw` can still be read afterwards.
+- A case's `body()` decodes the body with the type of its own response, so an error body is never decoded as the
+  success type. A response without a body has no `body()`; neither has one whose body isn't JSON (e.g. `image/png`) or
+  has no schema: read it from `raw` (e.g. `response.raw.readRawBytes()`).
+- The body is decoded only when `body()` is called: a body that doesn't match the spec (e.g. a proxy's HTML error page
+  for a `5XX`) throws there, after the case and its status are known. The response is read completely before the
+  function returns, so `body()` and `raw` can be read afterwards, and more than once.
 - With Ktor's `expectSuccess = true`, Ktor throws on an error status before the client sees it; leave it off to get
   the typed error cases.
 
