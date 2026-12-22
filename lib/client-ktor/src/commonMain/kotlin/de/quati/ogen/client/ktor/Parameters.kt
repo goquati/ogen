@@ -3,6 +3,7 @@ package de.quati.ogen.client.ktor
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.cookie
 import io.ktor.client.request.header
+import io.ktor.http.HttpHeaders
 import io.ktor.http.encodeURLParameter
 import io.ktor.http.encodeURLPathPart
 
@@ -40,11 +41,21 @@ public fun HttpRequestBuilder.listHeader(name: String, values: List<String>) {
     if (values.isNotEmpty()) header(name, values.joinToString(","))
 }
 
-/** Adds a cookie that is a list: with [explode] once per value (`ids=1; ids=2`), otherwise once with all values. */
-public fun HttpRequestBuilder.listCookie(name: String, values: List<String>, explode: Boolean) {
+/**
+ * Adds a cookie that is a list: with [explode] once per value (`ids=1; ids=2`), otherwise once with all values. The
+ * values are percent-encoded unless [raw], for `style: cookie`. Ktor's `HttpCookies` plugin keeps one cookie per name,
+ * so with it only the last value of an exploded list is sent.
+ */
+public fun HttpRequestBuilder.listCookie(name: String, values: List<String>, explode: Boolean, raw: Boolean = false) {
     if (values.isEmpty()) return
-    if (explode) values.forEach { cookie(name, it) }
-    else cookie(name, values.joinToString(","))
+    val cookies = if (explode) values else listOf(values.joinToString(","))
+    cookies.forEach { if (raw) rawCookie(name, it) else cookie(name, it) }
+}
+
+/** Adds a cookie whose [value] is sent as it is, without percent-encoding: `style: cookie`. */
+public fun HttpRequestBuilder.rawCookie(name: String, value: String) {
+    val present = headers[HttpHeaders.Cookie]
+    headers[HttpHeaders.Cookie] = if (present == null) "$name=$value" else "$present; $name=$value"
 }
 
 /** The `style` of a path parameter. */
@@ -59,7 +70,7 @@ public enum class PathStyle {
     MATRIX,
 }
 
-/** The percent-encoded [value] of a path parameter, for [HttpClientOgen.buildUrl]. */
+/** The percent-encoded [value] of a path parameter, for [HttpClientOgen.buildEncodedUrl]. */
 public fun encodePathParameter(name: String, value: String, style: PathStyle = PathStyle.SIMPLE): String =
     when (style) {
         PathStyle.SIMPLE -> value.encodeURLPathPart()
@@ -67,7 +78,7 @@ public fun encodePathParameter(name: String, value: String, style: PathStyle = P
     }
 
 /**
- * The percent-encoded [values] of a path parameter that is a list, for [HttpClientOgen.buildUrl]. A separator in a
+ * The percent-encoded [values] of a path parameter that is a list, for [HttpClientOgen.buildEncodedUrl]. A separator in a
  * value is percent-encoded, except for a `.`, which a URL can't tell from an encoded one.
  */
 public fun encodePathParameter(

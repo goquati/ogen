@@ -24,11 +24,14 @@ Parameters have the types of their schemas, as in the Spring server: an array is
 | path | `label` | `.1.2` | `.1,2` (default) |
 | path | `matrix` | `;ids=1;ids=2` | `;ids=1,2` (default) |
 | header | `simple` | `1,2` | `1,2` (default) |
-| cookie | `form` | `ids=1; ids=2` (default) | `ids=1%2C2` |
+| cookie | `form` (default) | `ids=1; ids=2` (default) | `ids=1%2C2` |
+| cookie | `cookie` (3.2) | `ids=1; ids=2` (default) | `ids=1,2` |
 
 - An empty list is left out, like `null`; a null item of a list is left out, too.
 - In the query and the path, a comma in an item is percent-encoded, so it can be told from a separator. Headers have no
   such encoding.
+- Ktor's `HttpCookies` plugin keeps one cookie per name: with it, only the last value of an exploded list is sent. Use
+  `explode: false` in the spec, or leave the plugin out.
 - An object, a composition or an array of those is a `String` the caller encodes, e.g. as the style `deepObject`.
 
 ## Typed responses

@@ -78,6 +78,8 @@ internal data class Endpoint(
         val explode: Boolean,
         /** Whether [toStringCodeBlock] makes a `List<String>` of the value rather than a `String`. */
         val isList: Boolean,
+        /** Whether the value has no string form ogen knows (an object, a composition) and is passed as a `String`. */
+        val isEncodedByCaller: Boolean,
         /** What follows the parameter's name to make its value a string, or a list of strings. */
         val toStringCodeBlock: CodeBlock,
     )
@@ -127,6 +129,7 @@ internal data class Endpoint(
                     style = o.style,
                     explode = o.explode,
                     isList = toListCodeBlock != null,
+                    isEncodedByCaller = toStringCodeBlock == null,
                     toStringCodeBlock = toStringCodeBlock ?: CodeBlock.of("") // a parameter without one is passed as a String
                 )
             }
@@ -160,8 +163,15 @@ internal data class Endpoint(
                 }
 
                 is Component.Schema.Ref -> run {
-                    if (!followRef) null
-                    else when (val typeSpecData = c.allSchemas[this.resolveAlias().name]?.toTypeSpecData()!!) {
+                    if (!followRef) return@run null
+                    // a class of `typeMapping` stands for the value itself, one of `schemaMapping` for the value class
+                    // or enum ogen would generate, so it has a `value` like those
+                    val mapping = getMappingOrNull()
+                    val target = c.allSchemas[resolveAlias().name]
+                    if (mapping != null && mapping !in c.schemaMappings.values &&
+                        (target is Component.Schema.Primitiv || target is Component.Schema.EnumString)
+                    ) return@run CodeBlock.of(".toString()")
+                    when (val typeSpecData = target?.toTypeSpecData()!!) {
                         is SchemaTypeSpecData.DataClass, is SchemaTypeSpecData.SealedInterface -> null
                         is SchemaTypeSpecData.Enum -> CodeBlock.of(".value")
                         is SchemaTypeSpecData.ValueClass -> CodeBlock.of(

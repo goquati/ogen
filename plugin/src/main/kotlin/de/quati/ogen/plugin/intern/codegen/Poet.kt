@@ -129,6 +129,7 @@ internal object Poet {
                 val listParameter = packageName.className("listParameter")
                 val listDelimiter = packageName.className("ListDelimiter")
                 val listHeader = packageName.className("listHeader")
+                val rawCookie = packageName.className("rawCookie")
                 val listCookie = packageName.className("listCookie")
                 val bodyAsFlow = packageName.className("bodyAsFlow")
                 val toResponseException = packageName.className("toResponseException")

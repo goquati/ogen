@@ -44,9 +44,12 @@ class ParametersTest {
             listHeader("X-Ids", listOf("1", "2"))
             listCookie("a", listOf("1", "2"), explode = true)
             listCookie("b", listOf("1", "2"), explode = false)
+            listCookie("c", listOf("1", "2"), explode = false, raw = true)
+            listCookie("d", listOf("1", "2"), explode = true, raw = true)
+            rawCookie("e", "x/y")
         }
         assertEquals("1,2", request.headers["X-Ids"])
-        assertEquals("a=1; a=2; b=1%2C2", request.headers[HttpHeaders.Cookie])
+        assertEquals("a=1; a=2; b=1%2C2; c=1,2; d=1; d=2; e=x/y", request.headers[HttpHeaders.Cookie])
     }
 
     @Test
@@ -64,9 +67,9 @@ class ParametersTest {
     }
 
     @Test
-    fun `buildUrl encodes the template but not the values`() {
+    fun `buildEncodedUrl encodes the template but not the values`() {
         val client = HttpClientOgen.Base(httpClient = HttpClient(NoEngine), baseUrl = "http://localhost/base/")
-        fun url(path: String, vararg params: Pair<String, String>) = client.buildUrl(path, mapOf(*params)).toString()
+        fun url(path: String, vararg params: Pair<String, String>) = client.buildEncodedUrl(path, mapOf(*params)).toString()
         assertEquals("http://localhost/base/x/1,a%2Cb:do", url("/x/{ids}:do", "ids" to "1,a%2Cb"))
         // a value that looks like a variable is not replaced
         assertEquals("http://localhost/base/%7Bb%7D-2/a%20b", url("/{a}-{b}/a b", "a" to "%7Bb%7D", "b" to "2"))

@@ -24,7 +24,10 @@ class TestParameterStyles {
         add(packageName = "de.quati.ogen.test.gen") {
             specFile(TestParameterStyles::class.java.getResource("parameter-styles.yaml")!!.path)
             validator { rules(RuleSet.Lenient) { unsupportedParameterStyles = Severity.Error } }
-            model {}
+            model {
+                typeMapping(type = "string+date-time", clazz = "java.time.OffsetDateTime")
+                schemaMapping(schema = "Owner", clazz = "com.example.Owner")
+            }
             clientKtor {}
             if (server) serverSpringV4 {}
         }
@@ -54,6 +57,13 @@ class TestParameterStyles {
             """filter: String? = null""",
             """this.parameter("filter", filter)""",
             """nested: String? = null""",
+            """encodePathParameter("point", point)""",
+            // a class of `typeMapping` has no `value`
+            """this.parameter("date", date.toString())""",
+            """this.listParameter("dates", dates.map { it.toString() })""",
+            """this.listParameter("owners", owners.map { it.value })""",
+            """this.listCookie("rawIds", rawIds, explode = false, raw = true)""",
+            """this.rawCookie("rawId", rawId)""",
         ).forEach { assertContains(client, it) }
     }
 
@@ -65,6 +75,8 @@ class TestParameterStyles {
         val server = ValidatedSpec(spec.api, spec.sourceVersion, spec.bundle, hasSpringServer = true)
         assertEquals(
             listOf(
+                "path parameter 'point' in '/points/{point}:GET' is an object, $end",
+                "cookie parameter 'rawIds' in '/points/{point}:GET' is an array in a cookie, $end",
                 "path parameter 'matrixId' $at has style 'matrix', $end",
                 "query parameter 'pipe' $at is an array with style 'pipeDelimited', $end",
                 "query parameter 'space' $at is an array with style 'spaceDelimited', $end",

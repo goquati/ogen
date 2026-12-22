@@ -362,12 +362,16 @@ private fun CodeBlock.Builder.addParam(param: Endpoint.StringableParameter) {
         Endpoint.Parameter.Type.HEADER ->
             if (param.isList) Poet.Lib.Client.Ktor.listHeader else Poet.Ktor.Request.header
         Endpoint.Parameter.Type.COOKIE ->
-            if (param.isList) Poet.Lib.Client.Ktor.listCookie else Poet.Ktor.Request.cookie
+            if (param.isList) Poet.Lib.Client.Ktor.listCookie
+            else if (param.style == ParameterStyle.COOKIE) Poet.Lib.Client.Ktor.rawCookie
+            else Poet.Ktor.Request.cookie
         Endpoint.Parameter.Type.PATH -> return
     }
     val listArgument = when {
         !param.isList -> null
-        param.inType == Endpoint.Parameter.Type.COOKIE -> CodeBlock.of(", explode = %L", param.explode)
+        param.inType == Endpoint.Parameter.Type.COOKIE -> CodeBlock.of(
+            ", explode = %L%L", param.explode, if (param.style == ParameterStyle.COOKIE) ", raw = true" else "",
+        )
         param.inType == Endpoint.Parameter.Type.QUERY && !param.explode -> when (param.style) {
             ParameterStyle.SPACE_DELIMITED -> "SPACE"
             ParameterStyle.PIPE_DELIMITED -> "PIPE"
@@ -390,7 +394,7 @@ private fun CodeBlock.Builder.addPath(
     path: String,
     params: List<Endpoint.StringableParameter>,
 ) {
-    add("this@$controllerName.client.buildUrl(\n")
+    add("this@$controllerName.client.buildEncodedUrl(\n")
     indent {
         add("path = %S,\n", path)
         add("encodedParams = %L,\n", params.filter { it.inType == Endpoint.Parameter.Type.PATH }.toParameterMapCodeBlock())

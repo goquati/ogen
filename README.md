@@ -202,6 +202,8 @@ ogen {
   `model`, `serverSpringV4` and `clientKtor` can override this with `packageName` and `postfix`.
 - **Type and schema mappings**: `typeMapping` takes `type` as `<type>` or `<type>+<format>` (e.g. `string+date-time`).
   `schemaMapping` takes a schema name; nested schemas are separated by dots. `serializerObject` is optional for both.
+  In parameters, the Ktor client writes a class of `typeMapping` with `toString()`, and one of `schemaMapping` with the
+  `toString()` of its property `value`, which it needs to have like the class ogen would generate.
 - **Merging specs**: instead of `specFile`, `specMerge(path = "$projectDir/specs")` merges all specs in a directory.
   The merged spec's `info` is set with `mergedFileInfoTitle`, `mergedFileInfoVersion` and `mergedFileInfoDescription`,
   or taken from a base spec with `specMerge(path = ..., baseSpec = "$projectDir/specs/base.yaml")`.

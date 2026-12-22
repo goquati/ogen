@@ -29,7 +29,7 @@ public interface HttpClientOgen {
      * The URL of a [path] template below [baseUrl]. [encodedParams] are the values of its variables by name, already
      * percent-encoded (see [encodePathParameter]); the text of the template is encoded here.
      */
-    public fun buildUrl(path: String, encodedParams: Map<String, String>): Url = buildUrl {
+    public fun buildEncodedUrl(path: String, encodedParams: Map<String, String>): Url = buildUrl {
         takeFrom(baseUrl)
         val segments = path.trimStart('/').split('/').map { segment ->
             buildString {

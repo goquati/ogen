@@ -1,6 +1,18 @@
-openapi: 3.0.3
+openapi: 3.2.0
 info: {title: t, version: '1'}
 paths:
+  /points/{point}:
+    get:
+      operationId: getPoint
+      parameters:
+        - {name: point, in: path, required: true, style: matrix, explode: true, schema: {$ref: '#/components/schemas/Filter'}}
+        - {name: date, in: query, schema: {$ref: '#/components/schemas/CreatedAt'}}
+        - {name: dates, in: query, schema: {type: array, items: {$ref: '#/components/schemas/CreatedAt'}}}
+        - {name: owners, in: query, schema: {type: array, items: {$ref: '#/components/schemas/Owner'}}}
+        - {name: rawIds, in: cookie, style: cookie, explode: false, schema: {type: array, items: {type: string}}}
+        - {name: rawId, in: cookie, style: cookie, schema: {type: string}}
+      responses:
+        '200': {description: ok}
   /items/{matrixId}/{ids}:
     get:
       operationId: getItems
@@ -13,7 +25,7 @@ paths:
         - {name: space, in: query, style: spaceDelimited, schema: {type: array, items: {type: string}}}
         - {name: exploded, in: query, style: pipeDelimited, explode: true, schema: {type: array, items: {type: string}}}
         - {name: filter, in: query, style: deepObject, schema: {$ref: '#/components/schemas/Filter'}}
-        - {name: optionalFilter, in: query, schema: {nullable: true, allOf: [{$ref: '#/components/schemas/Filter'}]}}
+        - {name: optionalFilter, in: query, schema: {anyOf: [{$ref: '#/components/schemas/Filter'}, {type: 'null'}]}}
         - {name: nested, in: query, schema: {type: array, items: {type: array, items: {type: string}}}}
         - {name: X-Ids, in: header, schema: {type: array, items: {type: string}}}
         - {name: cookieIds, in: cookie, schema: {type: array, items: {type: string}}}
@@ -23,6 +35,8 @@ paths:
 components:
   schemas:
     Tags: {type: array, items: {type: string}}
+    CreatedAt: {type: string, format: date-time}
+    Owner: {type: string}
     Filter:
       type: object
       properties:

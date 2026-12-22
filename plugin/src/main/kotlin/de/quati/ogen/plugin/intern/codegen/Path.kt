@@ -16,7 +16,8 @@ internal fun List<Endpoint.StringableParameter>.toParameterMapCodeBlock(): CodeB
             this@toParameterMapCodeBlock.forEach { param ->
                 add("%S to %T(%S, %N%L", param.name, Poet.Lib.Client.Ktor.encodePathParameter, param.name,
                     param.prettyName, param.toStringCodeBlock)
-                val style = when (param.style) {
+                // a string the caller encoded has its prefix and separators already
+                val style = if (param.isEncodedByCaller) null else when (param.style) {
                     ParameterStyle.LABEL -> "LABEL"
                     ParameterStyle.MATRIX -> "MATRIX"
                     else -> null
