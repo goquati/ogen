@@ -2,6 +2,7 @@ package de.quati.ogen.plugin.intern.tasks
 
 import de.quati.ogen.plugin.Severity
 import de.quati.ogen.plugin.ValidatorRule
+import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 import de.quati.ogen.plugin.intern.model.config.SpecConfig
 import de.quati.ogen.plugin.intern.model.config.SpecConfigs
 import de.quati.ogen.plugin.intern.validation.ValidatedSpec
@@ -38,7 +39,8 @@ internal class Validator(
             logger.info("Validating $specName")
 
             val result = config.oasParseResult
-            val spec = result.openApi?.let { ValidatedSpec(it, result.sourceVersion!!, result.bundle) }
+            val hasSpringServer = config.generatorConfigs.any { it is GeneratorConfig.ServerSpringV4 }
+            val spec = result.openApi?.let { ValidatedSpec(it, result.sourceVersion!!, result.bundle, hasSpringServer) }
             val parserFailed = spec == null || result.errors.isNotEmpty()
             val issues = spec?.let { s ->
                 ValidatorRule.entries

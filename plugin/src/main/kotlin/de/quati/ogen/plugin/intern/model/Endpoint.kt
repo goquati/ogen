@@ -8,6 +8,7 @@ import de.quati.kotlin.util.poet.toCamelCase
 import de.quati.ogen.plugin.intern.codegen.CodeGenContext
 import de.quati.ogen.plugin.intern.codegen.ComponentsContext
 import de.quati.ogen.plugin.intern.codegen.SchemaTypeSpecData
+import de.quati.ogen.plugin.intern.codegen.getMappingOrNull
 import de.quati.ogen.plugin.intern.codegen.getTypeName
 import de.quati.ogen.plugin.intern.codegen.isNullableResolved
 import de.quati.ogen.plugin.intern.codegen.prettyName
@@ -73,6 +74,13 @@ internal data class Endpoint(
         val type: TypeName,
         val inType: Parameter.Type,
         val description: String?,
+        val style: ParameterStyle,
+        val explode: Boolean,
+        /** Whether [toStringCodeBlock] makes a `List<String>` of the value rather than a `String`. */
+        val isList: Boolean,
+        /** Whether the value has no string form ogen knows (an object, a composition) and is passed as a `String`. */
+        val isEncodedByCaller: Boolean,
+        /** What follows the parameter's name to make its value a string, or a list of strings. */
         val toStringCodeBlock: CodeBlock,
     )
 
@@ -85,6 +93,8 @@ internal data class Endpoint(
             val description: String?,
             val required: Boolean,
             val schema: Component.Schema,
+            val style: ParameterStyle,
+            val explode: Boolean,
         ) : Parameter {
             val prettyName get() = name.toCamelCase(capitalized = false)
 
@@ -106,7 +116,8 @@ internal data class Endpoint(
         val toStringableParameter: StringableParameter
             get() {
                 val o = obj
-                val toStringCodeBlock = o.schema.toStringValueCodeBlock()
+                val toListCodeBlock = o.schema.toStringListCodeBlock()
+                val toStringCodeBlock = toListCodeBlock ?: o.schema.toStringValueCodeBlock()
                 return StringableParameter(
                     name = o.name,
                     prettyName = o.prettyName,
@@ -115,11 +126,30 @@ internal data class Endpoint(
                     type = if (toStringCodeBlock == null) String::class.asClassName()
                     else o.schema.getTypeName(withFlow = false).poet,
                     description = o.description,
+                    style = o.style,
+                    explode = o.explode,
+                    isList = toListCodeBlock != null,
+                    isEncodedByCaller = toStringCodeBlock == null,
                     toStringCodeBlock = toStringCodeBlock ?: CodeBlock.of("") // a parameter without one is passed as a String
                 )
             }
 
         companion object {
+            /** For an array whose items can be strings, inline or a component; null for any other schema. */
+            context(c: CodeGenContext)
+            private fun Component.Schema.toStringListCodeBlock(): CodeBlock? {
+                if (getMappingOrNull() != null) return null
+                val array = (if (this is Component.Schema.Ref) c.allSchemas[resolveAlias().name] else this)
+                        as? Component.Schema.Array ?: return null
+                val itemToString = array.items.toStringValueCodeBlock() ?: return null
+                return CodeBlock.builder().apply {
+                    if (array is Component.Schema.Array.Value) add(".value")
+                    // a null item is left out, as in RFC 6570
+                    if (array.items.isNullableResolved()) add(".filterNotNull()")
+                    if (itemToString.isNotEmpty()) add(".map { it%L }", itemToString)
+                }.build()
+            }
+
             context(c: CodeGenContext)
             private fun Component.Schema.toStringValueCodeBlock(followRef: Boolean = true): CodeBlock? = when (this) {
                 is Component.Schema.Array, is Component.Schema.Composed, is Component.Schema.MapS,
@@ -133,8 +163,15 @@ internal data class Endpoint(
                 }
 
                 is Component.Schema.Ref -> run {
-                    if (!followRef) null
-                    else when (val typeSpecData = c.allSchemas[this.resolveAlias().name]?.toTypeSpecData()!!) {
+                    if (!followRef) return@run null
+                    // a class of `typeMapping` stands for the value itself, one of `schemaMapping` for the value class
+                    // or enum ogen would generate, so it has a `value` like those
+                    val mapping = getMappingOrNull()
+                    val target = c.allSchemas[resolveAlias().name]
+                    if (mapping != null && mapping !in c.schemaMappings.values &&
+                        (target is Component.Schema.Primitiv || target is Component.Schema.EnumString)
+                    ) return@run CodeBlock.of(".toString()")
+                    when (val typeSpecData = target?.toTypeSpecData()!!) {
                         is SchemaTypeSpecData.DataClass, is SchemaTypeSpecData.SealedInterface -> null
                         is SchemaTypeSpecData.Enum -> CodeBlock.of(".value")
                         is SchemaTypeSpecData.ValueClass -> CodeBlock.of(

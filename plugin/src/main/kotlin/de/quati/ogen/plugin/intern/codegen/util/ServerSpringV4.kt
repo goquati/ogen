@@ -1,5 +1,6 @@
 package de.quati.ogen.plugin.intern.codegen.util
 
+import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.KModifier
 import de.quati.kotlin.util.poet.dsl.addClass
@@ -43,6 +44,20 @@ private fun FileSpec.Builder.addWebFluxConversionConfig() = addClass(WEB_FLUX_CO
             c.serverSpringV4EnumConversionTypes.forEach { type ->
                 val typeName = type.poet
                 add("reg.addConverter(String::class.java, %T::class.java) { %T.fromSerial(it) }\n", typeName, typeName)
+            }
+            // Spring sees a parameter that is a value class as the value itself, but not the items of a list of them
+            c.serverSpringV4ValueClassConversionTypes.forEach { (type, valueType) ->
+                val value = when (valueType) {
+                    Type.PrimitiveType.String -> CodeBlock.of("it")
+                    Type.PrimitiveType.Int -> CodeBlock.of("it.toInt()")
+                    Type.PrimitiveType.Long -> CodeBlock.of("it.toLong()")
+                    Type.PrimitiveType.Float -> CodeBlock.of("it.toFloat()")
+                    Type.PrimitiveType.Double -> CodeBlock.of("it.toDouble()")
+                    Type.PrimitiveType.Boolean -> CodeBlock.of("it.toBooleanStrict()")
+                    Type.PrimitiveType.Uuid -> CodeBlock.of("%T.parse(it)", valueType.poet)
+                    Type.PrimitiveType.JsonElement, Type.PrimitiveType.JsonObject, Type.PrimitiveType.JsonNull -> return@forEach
+                }
+                add("reg.addConverter(String::class.java, %T::class.java) { %T(%L) }\n", type.poet, type.poet, value)
             }
         }
     }

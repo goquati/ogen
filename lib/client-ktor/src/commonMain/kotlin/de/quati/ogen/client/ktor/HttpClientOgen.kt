@@ -3,8 +3,9 @@ package de.quati.ogen.client.ktor
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.http.Url
-import io.ktor.http.appendPathSegments
+import io.ktor.http.appendEncodedPathSegments
 import io.ktor.http.buildUrl
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.takeFrom
 import kotlinx.serialization.json.Json
 
@@ -24,14 +25,26 @@ public interface HttpClientOgen {
         },
     ): HttpClientOgen
 
-    public fun buildUrl(path: String, params: Map<String, String>): Url = buildUrl {
+    /**
+     * The URL of a [path] template below [baseUrl]. [encodedParams] are the values of its variables by name, already
+     * percent-encoded (see [encodePathParameter]); the text of the template is encoded here.
+     */
+    public fun buildEncodedUrl(path: String, encodedParams: Map<String, String>): Url = buildUrl {
         takeFrom(baseUrl)
         val segments = path.trimStart('/').split('/').map { segment ->
-            var segment = segment
-            for ((k, v) in params)
-                segment = segment.replace("{$k}", v)
-            segment
+            buildString {
+                var end = 0
+                for (variable in pathVariable.findAll(segment)) {
+                    val value = encodedParams[variable.groupValues[1]] ?: continue
+                    append(segment.substring(end, variable.range.first).encodeURLPathPart())
+                    append(value)
+                    end = variable.range.last + 1
+                }
+                append(segment.substring(end).encodeURLPathPart())
+            }
         }
-        appendPathSegments(segments, encodeSlash = true)
+        appendEncodedPathSegments(segments)
     }
 }
+
+private val pathVariable = Regex("\\{([^{}]+)\\}")

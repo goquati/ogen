@@ -553,6 +553,12 @@ public open class SpecsConfigBuilder {
                  */
                 public var invalidExamples: Severity by rule(ValidatorRule.InvalidExamples)
 
+                /**
+                 * Parameters the generated Spring server can't read, such as objects and arrays with the style
+                 * `pipeDelimited`. Only for specs with `serverSpringV4 {}`.
+                 */
+                public var unsupportedParameterStyles: Severity by rule(ValidatorRule.UnsupportedParameterStyles)
+
                 // Recommendations: warnings by default, off in [RuleSet.Lenient].
 
                 /** `nullable` in 3.1 and later, which has no effect there. */

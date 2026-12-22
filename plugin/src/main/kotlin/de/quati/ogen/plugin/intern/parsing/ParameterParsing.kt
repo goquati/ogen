@@ -2,6 +2,7 @@ package de.quati.ogen.plugin.intern.parsing
 
 import de.quati.ogen.plugin.intern.model.ComponentName
 import de.quati.ogen.plugin.intern.model.Endpoint
+import de.quati.ogen.plugin.intern.model.ParameterStyle
 import de.quati.ogen.plugin.intern.model.RefString
 import de.quati.ogen.plugin.intern.oas.model.Parameter
 import de.quati.ogen.plugin.intern.oas.model.RefOr
@@ -27,6 +28,7 @@ private fun Parameter.parse(name: ComponentName.Parameter): Endpoint.Parameter {
     )
     val type = Endpoint.Parameter.Type.entries.firstOrNull { it.name == location?.name }
         ?: error("Parameter in-type '$paramName' is invalid")
+    val style = ParameterStyle.of(style, type)
     return Endpoint.Parameter.Content(
         key = name,
         name = paramName,
@@ -34,5 +36,7 @@ private fun Parameter.parse(name: ComponentName.Parameter): Endpoint.Parameter {
         description = description,
         required = (type == Endpoint.Parameter.Type.PATH) || (required ?: false),
         schema = schema,
+        style = style,
+        explode = explode ?: style.defaultExplode,
     )
 }

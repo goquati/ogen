@@ -7,7 +7,9 @@ import de.quati.ogen.gen.client.UsersApi.Companion.usersApi
 import de.quati.ogen.gen.search.client.SearchApi.Companion.searchApi
 import de.quati.ogen.gen.search.model.SearchRequestDto
 import de.quati.ogen.gen.search.model.SearchResultDto
+import de.quati.ogen.gen.model.DebugArrayParametersParamLevelsItemDto
 import de.quati.ogen.gen.model.DebugLabelDto
+import de.quati.ogen.gen.model.DebugLabelsDto
 import de.quati.ogen.gen.model.DebugNoteDto
 import de.quati.ogen.gen.model.DebugTraceIdDto
 import de.quati.ogen.gen.model.LocaleDto
@@ -425,9 +427,39 @@ class KtorClientTest {
     }
 
     @Test
-    fun `test parameters passed on as strings`(): TestResult = runTest {
-        clientPublic.debugApi.debugStringParameters(label = DebugLabelDto("foo"), tags = "a,b")
+    fun `test string parameters`(): TestResult = runTest {
+        clientPublic.debugApi.debugStringParameters(label = DebugLabelDto("foo"), tags = listOf("a", "b"))
             .check(expectedStatus = 200, expectedInput = "foo|a,b")
+    }
+
+    @Test
+    fun `test array parameters`(): TestResult = runTest {
+        val id1 = "75897dbc-8dea-4d14-82c6-dd0ee2243cb3"
+        val id2 = "0b0f3a8e-6d3c-4a35-9a8c-0a1f5a3c7f11"
+        val ids = listOf(id1, id2).map { TenantIdDto(Uuid.parse(it)) }
+        clientPublic.debugApi.debugArrayParameters(
+            ids = ids,
+            tenants = ids,
+            locales = listOf(LocaleDto.EN, LocaleDto.DE),
+            levels = listOf(DebugArrayParametersParamLevelsItemDto.LOW, DebugArrayParametersParamLevelsItemDto.VERY_HIGH),
+            numbers = listOf(1, null, 2),
+            labels = DebugLabelsDto(listOf(DebugLabelDto("a b"), DebugLabelDto("c&d=e"))),
+            xLabels = listOf(DebugLabelDto("x"), DebugLabelDto("y")),
+        ).check(
+            expectedStatus = 200,
+            expectedInput = "[$id1, $id2]|[$id1, $id2]|[EN, DE]|[LOW, VERY_HIGH]|[1, 2]|[a b, c&d=e]|[x, y]",
+        )
+        // lists of one item, and parameters that are left out: also an empty list is
+        clientPublic.debugApi.debugArrayParameters(
+            ids = ids.take(1), tenants = ids.take(1), locales = emptyList(), numbers = listOf(1),
+        ).check(expectedStatus = 200, expectedInput = "[$id1]|[$id1]|null|null|[1]|null|null")
+    }
+
+    @Test
+    fun `test array styles the server does not split`(): TestResult = runTest {
+        val values = listOf("a", "b")
+        clientPublic.debugApi.debugArrayStyles(dotted = values, pipes = values, spaces = values)
+            .check(expectedStatus = 200, expectedInput = "[.a, b]|[a|b]|[a b]")
     }
 
     @Test

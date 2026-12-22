@@ -63,6 +63,19 @@ The responses are written by `ApiResponseResultHandler` (a WebFlux `HandlerResul
 is registered by Spring Boot auto-configuration in reactive web applications. To customize it, define your own
 `ApiResponseResultHandler` bean; without Spring Boot, register it manually.
 
+## Array parameters
+
+An array parameter is a `List` of its items. Spring reads it from the query (`style: form`, both `ids=1&ids=2` and
+`ids=1,2`), the path and headers (`style: simple`).
+
+- Spring splits a single value at its commas after decoding it, so `tags=a%2Cb` is read as two items, `a` and `b`.
+- An array in a cookie, the styles `spaceDelimited`, `pipeDelimited`, `deepObject`, `label` and `matrix`, and
+  parameters that are objects can't be read; the validator reports them with the rule
+  [`unsupportedParameterStyles`](validator.md#warnings-by-default).
+- The conversion of strings to generated enums and value classes, also as items, is registered by the generated
+  `OgenWebFluxConversionConfig`. Items of a class of your own (`typeMapping`, `schemaMapping`) need one Spring knows: a
+  constructor or a static `valueOf`, `of` or `from` that takes a `String`, or a converter you register.
+
 ## Request bodies
 
 ### Multipart
