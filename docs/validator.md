@@ -165,6 +165,7 @@ The parser's errors always fail the build. On a spec with parser errors, the rul
 | `sameKotlinNames` | property names of one schema with the same Kotlin name (`xTenant` and `x-tenant`), which get distinct names, see [Property names](models.md#property-names) |
 | `untypedDiscriminators` | `oneOf`s with a discriminator that become an untyped value (`JsonElement`) instead of a sealed interface, with the reason, see [`oneOf` and discriminators](models.md#oneof-and-discriminators) |
 | `invalidExamples` | examples their schema doesn't allow, see [Defaults and examples](#defaults-and-examples) |
+| `unsupportedParameterStyles` | with `serverSpringV4 {}`, parameters the generated server can't read: objects, arrays in cookies or with the style `pipeDelimited`, `spaceDelimited` or `deepObject`, and path parameters with the style `label` or `matrix`, see [Array parameters](spring-server.md#array-parameters) |
 
 ### Recommendations
 

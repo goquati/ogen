@@ -25,7 +25,13 @@ import de.quati.ogen.plugin.intern.parsing.operations
  * The spec the checks read: bundled into one document (all references local) and migrated to OpenAPI 3.2.
  * [sourceVersion] is the version it was written in, for messages that name what the author wrote.
  */
-internal class ValidatedSpec(val api: OpenApi, val sourceVersion: OasVersion, val bundle: Bundle? = null) {
+internal class ValidatedSpec(
+    val api: OpenApi,
+    val sourceVersion: OasVersion,
+    val bundle: Bundle? = null,
+    /** Whether a Spring server is generated from the spec. */
+    val hasSpringServer: Boolean = false,
+) {
     val is30: Boolean get() = sourceVersion == OasVersion.V3_0
 
     /** The object at [pointer] (a place in the bundle) as its file has it, before migration; null if unknown. */

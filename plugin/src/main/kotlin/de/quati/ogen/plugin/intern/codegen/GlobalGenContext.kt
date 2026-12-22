@@ -18,6 +18,9 @@ internal class GlobalGenContext(
     val utilConfig get() = specConfigs.util
     val serverSpringV4EnumConversionTypes = mutableListOf<Type>()
 
+    /** The value classes Spring is to convert strings to, with the type of their value. */
+    val serverSpringV4ValueClassConversionTypes = mutableListOf<Pair<Type, Type.PrimitiveType>>()
+
     private val serializerTypeSpecBuilder = TypeSpec.objectBuilder("Serializer")
         .addModifiers(KModifier.INTERNAL)
 

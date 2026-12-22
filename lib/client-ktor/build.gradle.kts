@@ -7,5 +7,8 @@ extensions.configure<KotlinMultiplatformExtension> {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
         }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+        }
     }
 }

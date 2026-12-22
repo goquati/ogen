@@ -401,8 +401,8 @@ paths:
     get:
       tags:
         - debug
-      summary: Echo parameters that are passed on as strings
-      description: Echoes a parameter referencing a string component and an array parameter, which the client passes on as a string.
+      summary: Echo parameters that hold strings
+      description: Echoes a parameter referencing a string component and an array parameter.
       operationId: debugStringParameters
       security: [ ]
       parameters:
@@ -414,6 +414,103 @@ paths:
         - name: tags
           in: query
           required: true
+          schema:
+            type: array
+            items:
+              type: string
+      responses:
+        '200':
+          description: "the parameters, echoed"
+
+  /api/v1/public/debug/array-parameters/{ids}:
+    get:
+      tags:
+        - debug
+      summary: Echo array parameters
+      description: Echoes array parameters in the styles the Spring server reads.
+      operationId: debugArrayParameters
+      security: [ ]
+      parameters:
+        - name: ids
+          in: path
+          required: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/TenantId"
+        - name: tenants
+          in: query
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/TenantId"
+        - name: locales
+          in: query
+          explode: false
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/Locale"
+        - name: levels
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - low
+                - very-high
+        - name: numbers
+          in: query
+          explode: false
+          schema:
+            type: array
+            items:
+              type: integer
+              nullable: true
+        - name: labels
+          in: query
+          schema:
+            $ref: "#/components/schemas/DebugLabels"
+        - name: X-Labels
+          in: header
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/DebugLabel"
+      responses:
+        '200':
+          description: "the parameters, echoed"
+
+  /api/v1/public/debug/array-styles/{dotted}:
+    get:
+      tags:
+        - debug
+      summary: Echo array parameters the server does not split
+      description: Echoes array parameters in the styles only the client supports; the server echoes them as sent.
+      operationId: debugArrayStyles
+      security: [ ]
+      parameters:
+        - name: dotted
+          in: path
+          required: true
+          style: label
+          schema:
+            type: array
+            items:
+              type: string
+        - name: pipes
+          in: query
+          required: true
+          style: pipeDelimited
+          schema:
+            type: array
+            items:
+              type: string
+        - name: spaces
+          in: query
+          required: true
+          style: spaceDelimited
           schema:
             type: array
             items:
@@ -621,6 +718,11 @@ components:
     DebugLabel:
       description: A label, as a string component of its own.
       type: string
+    DebugLabels:
+      description: Labels, as an array component of its own.
+      type: array
+      items:
+        $ref: "#/components/schemas/DebugLabel"
     DebugNote:
       description: A note, as a JSON object.
       type: object

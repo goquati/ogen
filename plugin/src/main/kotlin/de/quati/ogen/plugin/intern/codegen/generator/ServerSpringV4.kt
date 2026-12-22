@@ -27,6 +27,7 @@ import de.quati.kotlin.util.takeIfNotEmpty
 import de.quati.ogen.plugin.intern.DirectorySyncService
 import de.quati.ogen.plugin.intern.codegen.CodeGenContext
 import de.quati.ogen.plugin.intern.codegen.Poet
+import de.quati.ogen.plugin.intern.codegen.getMappingOrNull
 import de.quati.ogen.plugin.intern.codegen.getTypeName
 import de.quati.ogen.plugin.intern.codegen.oGenCapitalize
 import de.quati.ogen.plugin.intern.codegen.beanValidation
@@ -35,6 +36,7 @@ import de.quati.ogen.plugin.intern.model.Component
 import de.quati.ogen.plugin.intern.model.ContentType
 import de.quati.ogen.plugin.intern.model.Endpoint
 import de.quati.ogen.plugin.intern.model.HttpCode
+import de.quati.ogen.plugin.intern.model.Type
 import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 
 
@@ -52,6 +54,13 @@ internal fun GeneratorConfig.ServerSpringV4.sync() {
         }
     }
     c.globalGenContext.serverSpringV4EnumConversionTypes += c.enumSchemas.map { it.getTypeName(withFlow = false) }
+    c.globalGenContext.serverSpringV4ValueClassConversionTypes += c.allSchemas.values
+        .filterIsInstance<Component.Schema.Primitiv.Value>()
+        .filter { it.getMappingOrNull() == null }
+        .mapNotNull { schema ->
+            val valueType = schema.toInline().getTypeName(withFlow = false) as? Type.PrimitiveType ?: return@mapNotNull null
+            schema.getTypeName(withFlow = false) to valueType
+        }
 }
 
 private fun getResponseTypeName(

@@ -1,0 +1,29 @@
+openapi: 3.0.3
+info: {title: t, version: '1'}
+paths:
+  /items/{matrixId}/{ids}:
+    get:
+      operationId: getItems
+      parameters:
+        - {name: matrixId, in: path, required: true, style: matrix, schema: {type: string}}
+        - {name: ids, in: path, required: true, schema: {type: array, items: {type: string}}}
+        - {name: form, in: query, schema: {type: array, items: {type: string}}}
+        - {name: comma, in: query, explode: false, schema: {type: array, items: {type: string}}}
+        - {name: pipe, in: query, style: pipeDelimited, schema: {$ref: '#/components/schemas/Tags'}}
+        - {name: space, in: query, style: spaceDelimited, schema: {type: array, items: {type: string}}}
+        - {name: exploded, in: query, style: pipeDelimited, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: filter, in: query, style: deepObject, schema: {$ref: '#/components/schemas/Filter'}}
+        - {name: optionalFilter, in: query, schema: {nullable: true, allOf: [{$ref: '#/components/schemas/Filter'}]}}
+        - {name: nested, in: query, schema: {type: array, items: {type: array, items: {type: string}}}}
+        - {name: X-Ids, in: header, schema: {type: array, items: {type: string}}}
+        - {name: cookieIds, in: cookie, schema: {type: array, items: {type: string}}}
+        - {name: cookieId, in: cookie, schema: {type: string}}
+      responses:
+        '200': {description: ok}
+components:
+  schemas:
+    Tags: {type: array, items: {type: string}}
+    Filter:
+      type: object
+      properties:
+        status: {type: string}

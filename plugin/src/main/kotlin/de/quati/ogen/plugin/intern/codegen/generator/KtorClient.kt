@@ -34,6 +34,7 @@ import de.quati.ogen.plugin.intern.codegen.toParameterMapCodeBlock
 import de.quati.ogen.plugin.intern.model.ContentType
 import de.quati.ogen.plugin.intern.model.Endpoint
 import de.quati.ogen.plugin.intern.model.HttpCode
+import de.quati.ogen.plugin.intern.model.ParameterStyle
 import de.quati.ogen.plugin.intern.model.config.GeneratorConfig
 import de.quati.ogen.plugin.intern.model.essence
 
@@ -356,17 +357,30 @@ private fun TypeSpec.Builder.addEndpoint(
 context(_: CodeGenContext)
 private fun CodeBlock.Builder.addParam(param: Endpoint.StringableParameter) {
     val setterTypeName = when (param.inType) {
-        Endpoint.Parameter.Type.QUERY -> Poet.Ktor.Request.parameter
-        Endpoint.Parameter.Type.HEADER -> Poet.Ktor.Request.header
-        Endpoint.Parameter.Type.COOKIE -> Poet.Ktor.Request.cookie
+        Endpoint.Parameter.Type.QUERY ->
+            if (param.isList) Poet.Lib.Client.Ktor.listParameter else Poet.Ktor.Request.parameter
+        Endpoint.Parameter.Type.HEADER ->
+            if (param.isList) Poet.Lib.Client.Ktor.listHeader else Poet.Ktor.Request.header
+        Endpoint.Parameter.Type.COOKIE ->
+            if (param.isList) Poet.Lib.Client.Ktor.listCookie else Poet.Ktor.Request.cookie
         Endpoint.Parameter.Type.PATH -> return
     }
+    val listArgument = when {
+        !param.isList -> null
+        param.inType == Endpoint.Parameter.Type.COOKIE -> CodeBlock.of(", explode = %L", param.explode)
+        param.inType == Endpoint.Parameter.Type.QUERY && !param.explode -> when (param.style) {
+            ParameterStyle.SPACE_DELIMITED -> "SPACE"
+            ParameterStyle.PIPE_DELIMITED -> "PIPE"
+            else -> "COMMA"
+        }.let { CodeBlock.of(", delimiter = %T.%L", Poet.Lib.Client.Ktor.listDelimiter, it) }
+        else -> null
+    } ?: CodeBlock.of("")
     if (param.nullable)
         add("if (%N != null) ", param.prettyName)
     add(
-        "this.%T(%S, %N%L)\n",
+        "this.%T(%S, %N%L%L)\n",
         setterTypeName, param.name,
-        param.prettyName, param.toStringCodeBlock,
+        param.prettyName, param.toStringCodeBlock, listArgument,
     )
 }
 
@@ -379,7 +393,7 @@ private fun CodeBlock.Builder.addPath(
     add("this@$controllerName.client.buildUrl(\n")
     indent {
         add("path = %S,\n", path)
-        add("params = %L,\n", params.filter { it.inType == Endpoint.Parameter.Type.PATH }.toParameterMapCodeBlock())
+        add("encodedParams = %L,\n", params.filter { it.inType == Endpoint.Parameter.Type.PATH }.toParameterMapCodeBlock())
     }
     add(").also(this::%T)\n", Poet.Ktor.Request.url)
 }

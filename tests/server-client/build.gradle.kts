@@ -1,5 +1,6 @@
 import de.quati.ogen.plugin.RuleSet
 import de.quati.ogen.plugin.NameConvention
+import de.quati.ogen.plugin.Severity
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
@@ -55,7 +56,10 @@ ogen {
     add(packageName = "$group.gen") {
         specFile("$projectDir/oas.yaml")
         validator {
-            rules(RuleSet.Strict)
+            rules(RuleSet.Strict) {
+                // debugArrayStyles tests what the client sends in styles the server doesn't split.
+                unsupportedParameterStyles = Severity.Off
+            }
             // The two punctuated names test that punctuation separates the words of Kotlin names.
             naming {
                 parameter {
